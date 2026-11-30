@@ -112,3 +112,39 @@ def test_invalid_hybrid_config_rejected(config_data, hybrid_cfg):
     with pytest.raises(ValidationError):
         Settings.model_validate(config_data)
 
+
+
+def test_decomposicao_defaults_reproduce_reference(config_data):
+    config_data["tagging_method"] = "llm"
+    config_data["modules"]["decomposicao"] = {"enabled": True}
+    options = Settings.model_validate(config_data).modules["decomposicao"]
+    assert (options.strategy, options.skip_simple) == ("reference", False)
+
+
+def test_decomposicao_options_survive_model_dump(config_data):
+    config_data["tagging_method"] = "llm"
+    config_data["modules"]["decomposicao"] = {
+        "enabled": True,
+        "strategy": "structured",
+        "skip_simple": True,
+    }
+    settings = Settings.model_validate(config_data)
+    restored = Settings.model_validate(settings.model_dump())
+    assert restored.modules["decomposicao"].skip_simple is True
+    assert restored.modules["decomposicao"].strategy == "structured"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"enabled": True, "unknown": 1},
+        {"enabled": True, "strategy": "magic"},
+        {"enabled": True, "skip_simple": "true", "strategy": "structured"},
+        {"enabled": True, "skip_simple": True},
+        {"enabled": True, "strategy": "reference", "skip_simple": True},
+    ],
+)
+def test_invalid_decomposicao_options_rejected(config_data, options):
+    config_data["modules"]["decomposicao"] = options
+    with pytest.raises(ValidationError):
+        Settings.model_validate(config_data)
