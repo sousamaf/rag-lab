@@ -77,6 +77,19 @@ A alteração do catálogo se aplica à próxima ingestão. Reingerir a mesma pa
 a configuração de embeddings da base recalcula os rótulos e substitui atômica e
 individualmente os documentos ingeridos.
 
+### Decomposição (G3)
+
+`modules.decomposicao` aceita, além de `enabled`, `strategy` e `skip_simple`. Com
+`strategy: reference` (padrão), o LLM devolve uma subpergunta por linha. Com
+`strategy: structured`, o LLM responde um JSON `{"composta": bool, "subperguntas": [...]}`
+validado por schema, com no máximo `pipeline.expanded_queries` subperguntas; uma resposta fora
+do contrato interrompe a consulta com `DecompositionError`. `skip_simple: true`, só com
+`structured`, não acrescenta consultas quando o LLM julga a pergunta simples.
+As subperguntas entram em `queries` depois da pergunta original, sem duplicatas, e cada
+recuperador ativo as pesquisa; o melhor score de cada trecho vale para o ranking.
+Quando ativo, grava em `attributes.decomposicao` a estratégia, `composta`, as subperguntas
+geradas, quantas foram `adicionadas` e quantas `descartadas`.
+
 ## Ativação e bypass
 
 Os dez switches são obrigatórios no YAML. Nomes desconhecidos e tipos incorretos são
