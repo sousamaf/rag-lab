@@ -37,6 +37,7 @@ TAGGING_METHOD_ENV = "${RAG_TAG_CLASSIFIER:-llm}"
 RETRIEVER_NAMES = ("tfidf", "bm25", "embedding")
 RetrieverName = Literal["tfidf", "bm25", "embedding"]
 FusionStrategy = Literal["rrf", "weighted_rrf", "convex", "dbsf"]
+RerankingStrategy = Literal["lexical", "cross_encoder"]
 Weight = Annotated[
     StrictFloat | StrictInt,
     Field(ge=0, le=100, allow_inf_nan=False),
@@ -83,6 +84,16 @@ class HybridConfig(StrictModel):
     weights: dict[RetrieverName, Weight] = Field(default_factory=dict)
 
 
+class RerankingConfig(StrictModel):
+    """G8: 'lexical' é a referência do professor; 'cross_encoder' lê pergunta e trecho juntos."""
+
+    strategy: RerankingStrategy = "lexical"
+    model: str = Field(default="cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", min_length=1)
+    device: str | None = None  # None: o sentence-transformers escolhe (cuda, mps ou cpu)
+    max_length: int = Field(default=512, ge=32, le=8192)  # tokens do par pergunta + trecho
+    batch_size: int = Field(default=16, ge=1, le=512)
+
+
 class Settings(StrictModel):
     database_url: str = Field(min_length=1, repr=False)
     llm: LLMConfig
@@ -91,6 +102,7 @@ class Settings(StrictModel):
     modules: dict[str, Switch]
     tagging_method: TaggingMethod = "llm"
     hybrid: HybridConfig = Field(default_factory=HybridConfig)
+    reranking: RerankingConfig = Field(default_factory=RerankingConfig)
 
     @model_validator(mode="after")
     def validate_pipeline(self) -> Settings:

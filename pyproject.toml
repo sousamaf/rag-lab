@@ -26,6 +26,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
+# G8: cross-encoder do reranking. Opcional porque instala o PyTorch.
+rerank = ["sentence-transformers>=3,<6"]
 
 [project.scripts]
 rag-lab = "rag_lab.cli:main"

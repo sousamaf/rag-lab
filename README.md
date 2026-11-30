@@ -260,8 +260,9 @@ dependências Python são fixadas em `uv.lock`; ao alterá-las, atualize o lock 
 O laboratório usa corpus pequeno: índices lexicais são reconstruídos em memória e a
 busca vetorial é exata, sem índice ANN. Ingestão aceita apenas `.txt`/`.md` UTF-8;
 PDF/OCR, autenticação, interface gráfica e operações distribuídas ficam para extensões.
-A divisão em sentenças é uma heurística simples. Reranking usa sobreposição lexical e
-compressão usa seleção extrativa; ambas são baselines para substituição pelos grupos.
+A divisão em sentenças é uma heurística simples. Reranking usa sobreposição lexical por
+padrão e aceita um cross-encoder opcional (ver [docs/g8-reranking.md](docs/g8-reranking.md));
+compressão usa seleção extrativa, baseline para substituição pelo grupo.
 A ingestão substitui atomicamente cada documento por caminho relativo à pasta de
 entrada; use uma raiz estável e nomes distintos entre coleções. Arquivos removidos do
 disco não são removidos automaticamente do banco. Não existe isolamento de coleções
