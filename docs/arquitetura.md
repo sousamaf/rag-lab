@@ -89,6 +89,7 @@ As subperguntas entram em `queries` depois da pergunta original, sem duplicatas,
 recuperador ativo as pesquisa; o melhor score de cada trecho vale para o ranking.
 Quando ativo, grava em `attributes.decomposicao` a estratégia, `composta`, as subperguntas
 geradas, quantas foram `adicionadas` e quantas `descartadas`.
+Detalhes e limitações em [g3-decomposicao.md](g3-decomposicao.md).
 
 ## Ativação e bypass
 
