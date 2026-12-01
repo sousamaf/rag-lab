@@ -42,6 +42,6 @@ Melhorou: nenhuma. Piorou: nenhuma.
 Total: 0.
 
 
-## Revisão humana pendente
+## Revisão humana
 
-Confira fidelidade das respostas às fontes e correção das citações em uma bateria `--mode full`. O modo `retrieval` omite a geração final.
+Fidelidade revisada em 24/24 respostas no arquivo `revisao_humana.csv`. Confira também as citações e observações por pergunta.

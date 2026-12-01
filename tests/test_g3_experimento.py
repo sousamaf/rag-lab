@@ -154,3 +154,41 @@ def test_evaluator_writes_paired_comparison(tmp_path: Path) -> None:
     assert len(comparison) == 1
     assert float(comparison[0]["delta_cobertura"]) == 0.5
     assert (output / "relatorio.md").exists()
+
+
+def test_full_evaluation_preserves_manual_review_on_rerun(tmp_path: Path) -> None:
+    gold = ROOT / "experiments/g3/perguntas_gabarito.yaml"
+    run_dir = tmp_path / "run"
+    folder = run_dir / "baseline"
+    folder.mkdir(parents=True)
+    manifest = {
+        "signature": {"gabarito_sha256": digest(gold), "mode": "full"},
+        "configs": {"baseline": {"top_k": 5}},
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    record = _record(["01_calendario_matricula.md:0"])
+    record.update(config="baseline", question_id="L01", mode="full", question="Pergunta L01")
+    record["envelope"]["answer"] = "12 de março [1]"
+    record["envelope"]["evidence"][0]["text"] = "Matrícula regular até 12 de março."
+    (folder / "L01__rep1.json").write_text(json.dumps(record), encoding="utf-8")
+
+    output = tmp_path / "analysis"
+    evaluate(run_dir, gold, output)
+    review_path = output / "revisao_humana.csv"
+    with review_path.open(encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.DictReader(file))
+    rows[0]["fidelidade_0_a_2"] = "2"
+    rows[0]["citacoes_corretas_s_n"] = "s"
+    rows[0]["observacoes"] = "Revisado manualmente."
+    with review_path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    evaluate(run_dir, gold, output)
+    with review_path.open(encoding="utf-8-sig", newline="") as file:
+        preserved = list(csv.DictReader(file))
+    assert preserved[0]["fidelidade_0_a_2"] == "2"
+    assert preserved[0]["citacoes_corretas_s_n"] == "s"
+    assert preserved[0]["observacoes"] == "Revisado manualmente."
+    assert "1/1 respostas" in (output / "relatorio.md").read_text(encoding="utf-8")

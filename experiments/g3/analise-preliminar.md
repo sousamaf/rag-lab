@@ -6,16 +6,16 @@ Em RAG, o sistema recupera trechos de uma base documental e usa esses trechos pa
 
 O corpus fictício da Universidade Lúmen tem 12 documentos e 127 trechos. O gabarito foi fechado antes da primeira consulta: 30 perguntas (5 literais, 5 semânticas, 16 compostas e 4 sem resposta), SHA-256 `3182862ae414d2922b21ad88c8cfbe141d02ed291b0e6bc80f130160363a2e28`. Nas compostas, cada parte corresponde a um fato anotado. A cobertura de uma parte exige que todos os trechos anotados para ela apareçam no `top_k`; em C13, por exemplo, a regra de cancelamento e a data da primeira aula são necessárias juntas.
 
-Foram comparados quatro braços: `baseline` (módulo desligado), `referencia` (texto livre), `estruturada` (JSON validado) e `decomposicao` (JSON validado com `skip_simple`). Apenas o recuperador Embedding ficou ligado. Em todos os braços: `top_k=5`, `candidate_k=12`, até três subperguntas, temperatura zero, `embeddinggemma:300m` e `llama3.2:3b`. O banco `rag_g3` foi isolado dos demais grupos. A coleta de recuperação fez uma repetição por pergunta e braço, totalizando **120 consultas, sem falhas**. O manifesto e os envelopes brutos estão em `data/results/g3/g3_completa_20261201/`; as tabelas estão em `results/g3_completa_20261201/`.
+Foram comparados quatro braços: `baseline` (módulo desligado), `referencia` (texto livre), `estruturada` (JSON validado) e `decomposicao` (JSON validado com `skip_simple`). Apenas o recuperador Embedding ficou ligado. Em todos os braços: `top_k=5`, `candidate_k=12`, até três subperguntas, temperatura zero, `embeddinggemma:300m` e `llama3.2:3b`. O banco `rag_g3` foi isolado dos demais grupos. A coleta oficial de recuperação fez uma repetição por pergunta e braço, totalizando **120 consultas, sem falhas**. Ela começou no commit limpo `90b1a88584b4af37bc400d7bc4e579dca82f7a18`, confirmado por `git.dirty=false` no manifesto. O manifesto e os envelopes brutos estão em `data/results/g3/g3_oficial_20261201/`; as tabelas estão em `results/g3_oficial_20261201/`. Uma coleta anterior, feita antes do commit, apresentou as mesmas métricas de qualidade nas 120 linhas; apenas os tempos variaram.
 
 ## Resultado principal: recuperação
 
 | Braço | Cobertura média das partes, 16 compostas | Todas as partes, 16 compostas | MRR, 16 compostas | Mediana por consulta, 16 compostas | Chats extras médios | Textos enviados ao embedding, média |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 0,8438 | 12/16 | 0,7917 | 57,57 ms | 0 | 1 |
-| referencia | 0,8438 | 12/16 | 0,9375 | 2.387,56 ms | 1 | 4 |
-| estruturada | 0,8438 | 12/16 | 0,8958 | 921,09 ms | 1 | 2,3125 |
-| decomposicao | 0,8438 | 12/16 | 0,8958 | 970,36 ms | 1 | 2,3125 |
+| baseline | 0,8438 | 12/16 | 0,7917 | 55,60 ms | 0 | 1 |
+| referencia | 0,8438 | 12/16 | 0,9375 | 2.138,80 ms | 1 | 4 |
+| estruturada | 0,8438 | 12/16 | 0,8958 | 942,69 ms | 1 | 2,3125 |
+| decomposicao | 0,8438 | 12/16 | 0,8958 | 870,51 ms | 1 | 2,3125 |
 
 **Nenhum braço melhorou nem piorou a cobertura das partes em qualquer uma das 16 perguntas compostas.** O MRR aumentou, indicando que trechos relevantes apareceram mais cedo na lista em alguns casos, mas a métrica principal não mudou. O baseline já cobria integralmente 12/16 compostas; nas outras, C01, C03 e C07 cobriam metade das partes, e C13 nenhuma. Há espaço para melhora, mas as consultas adicionais não o converteram em cobertura no `top_k` final.
 
@@ -42,4 +42,4 @@ Rubrica manual de fidelidade: **2** = resposta completa e sustentada; **1** = fa
 
 Com este corpus, `top_k=5` e esses modelos, **não há evidência de ganho de cobertura pelo G3**. Há melhora de posição de trechos relevantes, acompanhada de uma chamada adicional ao LLM e maior latência. A classificação incorreta de perguntas compostas e a fusão por melhor score dos candidatos ajudam a explicar a falta de ganho; a bateria não isola causalmente o peso de cada mecanismo. A geração mostrou falhas mesmo com evidência correta, portanto a cobertura de recuperação não deve ser apresentada como qualidade da resposta final.
 
-Esta é uma execução **exploratória**: houve uma repetição, as medições de tempo dependem da carga local, e o manifesto registra `git.dirty=true` porque os arquivos G3 ainda não estavam em um commit limpo. As respostas `full` foram escolhidas após ver a recuperação. Para uma versão oficial reproduzível, é preciso congelar e versionar os arquivos G3, executar novamente a bateria a partir de um commit limpo e registrar esse novo manifesto. Mudanças de `top_k`, corpus ou prompt devem ser identificadas como experimentos novos, com o gabarito já fechado.
+A coleta principal foi feita a partir de um commit limpo e possui manifesto reproduzível. Ainda há **uma única repetição** por braço, e os tempos dependem da carga local. A amostra `full` permanece exploratória porque foi escolhida depois de ver os resultados de recuperação. Mudanças de `top_k`, corpus ou prompt devem ser identificadas como experimentos novos, com o gabarito já fechado.

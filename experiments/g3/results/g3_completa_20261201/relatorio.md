@@ -42,6 +42,6 @@ Melhorou: nenhuma. Piorou: nenhuma.
 Total: 0.
 
 
-## Revisão humana pendente
+## Revisão humana
 
-Confira fidelidade das respostas às fontes e correção das citações em uma bateria `--mode full`. O modo `retrieval` omite a geração final.
+Esta bateria mede só recuperação; a geração final foi omitida.

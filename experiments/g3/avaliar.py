@@ -181,6 +181,8 @@ def report(
     comparisons: list[dict[str, Any]],
     records: list[dict[str, Any]],
     mode: str,
+    reviewed: int = 0,
+    review_total: int = 0,
 ) -> str:
     lines = [
         "# Avaliação G3 — Decomposição",
@@ -234,14 +236,15 @@ def report(
     lines += ["## Falhas", "", f"Total: {len(failures)}.", ""]
     for item in failures:
         lines.append(f"- {item['config']} / {item['question_id']}: {item['status']}")
-    lines += [
-        "",
-        "## Revisão humana pendente",
-        "",
-        "Confira fidelidade das respostas às fontes e correção das citações em uma "
-        "bateria `--mode full`. O modo `retrieval` omite a geração final.",
-        "",
-    ]
+    lines += ["", "## Revisão humana", ""]
+    if mode == "full":
+        lines.append(
+            f"Fidelidade revisada em {reviewed}/{review_total} respostas no arquivo "
+            "`revisao_humana.csv`. Confira também as citações e observações por pergunta."
+        )
+    else:
+        lines.append("Esta bateria mede só recuperação; a geração final foi omitida.")
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -278,17 +281,14 @@ def evaluate(run_dir: Path, gabarito: Path, out_dir: Path) -> dict[str, Any]:
     write_csv(out_dir / "resumo.csv", summary, list(summary[0]))
     if comparisons:
         write_csv(out_dir / "comparacoes.csv", comparisons, list(comparisons[0]))
-    markdown = report(summary, comparisons, records, manifest["signature"]["mode"])
-    if planned and len(records) != planned:
-        markdown = (
-            f"> Bateria parcial: {len(records)} de {planned} registros planejados.\n\n" + markdown
-        )
-    (out_dir / "relatorio.md").write_text(markdown, encoding="utf-8")
+    reviewed = 0
+    review_total = 0
     if manifest["signature"]["mode"] == "full":
         human = [
             {
                 "config": r["config"],
                 "question_id": r["question_id"],
+                "rep": r["rep"],
                 "pergunta": r["question"],
                 "fatos_esperados": " | ".join(specs[r["question_id"]]["deve_conter"]),
                 "resposta": r.get("envelope", {}).get("answer", ""),
@@ -304,7 +304,38 @@ def evaluate(run_dir: Path, gabarito: Path, out_dir: Path) -> dict[str, Any]:
             if r["status"] == "ok"
         ]
         if human:
-            write_csv(out_dir / "revisao_humana.csv", human, list(human[0]))
+            review_path = out_dir / "revisao_humana.csv"
+            if review_path.exists():
+                with review_path.open(encoding="utf-8-sig", newline="") as file:
+                    prior = {
+                        (row["config"], row["question_id"], str(row.get("rep") or 1)): row
+                        for row in csv.DictReader(file)
+                    }
+                for row in human:
+                    old = prior.get((row["config"], row["question_id"], str(row["rep"])))
+                    if (
+                        old
+                        and old["resposta"] == row["resposta"]
+                        and old["fontes"] == row["fontes"]
+                    ):
+                        for field in ("fidelidade_0_a_2", "citacoes_corretas_s_n", "observacoes"):
+                            row[field] = old.get(field, "")
+            write_csv(review_path, human, list(human[0]))
+            reviewed = sum(bool(row["fidelidade_0_a_2"]) for row in human)
+            review_total = len(human)
+    markdown = report(
+        summary,
+        comparisons,
+        records,
+        manifest["signature"]["mode"],
+        reviewed,
+        review_total,
+    )
+    if planned and len(records) != planned:
+        markdown = (
+            f"> Bateria parcial: {len(records)} de {planned} registros planejados.\n\n" + markdown
+        )
+    (out_dir / "relatorio.md").write_text(markdown, encoding="utf-8")
     return {
         "registros": len(records),
         "planejados": planned,

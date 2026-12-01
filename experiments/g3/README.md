@@ -147,3 +147,15 @@ para conferir fidelidade e citações; ele não atribui essas notas automaticame
 
 A API do projeto usa a porta 8000, configurada no `.env` local. Os scripts do experimento
 usam diretamente PostgreSQL e Ollama; não precisam da API em execução.
+
+## Resultados coletados em 1º de dezembro de 2026
+
+A análise e a interpretação estão em [analise-preliminar.md](analise-preliminar.md). A bateria
+principal, feita a partir de um commit limpo, está em `results/g3_oficial_20261201/` (120/120
+consultas válidas). Os envelopes e o manifesto correspondentes estão em
+`data/results/g3/g3_oficial_20261201/`, ignorado pelo Git. A amostra de respostas completas e
+sua revisão manual estão em `results/g3_geracao_amostra_20261201/`.
+
+Ao reexecutar `avaliar.py` para uma bateria `full`, as notas humanas existentes são preservadas
+somente quando a resposta e as fontes daquela linha continuam iguais. Se elas mudarem, a linha
+volta sem nota para exigir uma nova revisão.
