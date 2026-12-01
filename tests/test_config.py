@@ -112,3 +112,28 @@ def test_invalid_hybrid_config_rejected(config_data, hybrid_cfg):
     with pytest.raises(ValidationError):
         Settings.model_validate(config_data)
 
+
+def test_embedding_module_config_defaults_and_prefix(config_data):
+    config_data["tagging_method"] = "llm"
+    assert Settings.model_validate(config_data).embedding.query_prefix == ""
+    config_data["embedding"] = {"query_prefix": "task: search result | query: "}
+    parsed = Settings.model_validate(config_data)
+    assert parsed.embedding.query_prefix == "task: search result | query: "
+    # A seção do módulo não interfere na configuração do endpoint de embeddings.
+    assert parsed.embeddings.dimensions == config_data["embeddings"]["dimensions"]
+
+
+@pytest.mark.parametrize(
+    "embedding_cfg",
+    [
+        {"query_prefix": 123},
+        {"query_prefix": None},
+        {"query_prefix": "x" * 201},
+        {"query_prefix": "", "document_prefix": ""},
+    ],
+)
+def test_invalid_embedding_module_config_rejected(config_data, embedding_cfg):
+    config_data["tagging_method"] = "llm"
+    config_data["embedding"] = embedding_cfg
+    with pytest.raises(ValidationError):
+        Settings.model_validate(config_data)

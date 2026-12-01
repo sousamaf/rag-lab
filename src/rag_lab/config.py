@@ -17,6 +17,7 @@ from pydantic import (
     StrictBool,
     StrictFloat,
     StrictInt,
+    StrictStr,
     model_validator,
 )
 
@@ -83,6 +84,14 @@ class HybridConfig(StrictModel):
     weights: dict[RetrieverName, Weight] = Field(default_factory=dict)
 
 
+class EmbeddingModuleConfig(StrictModel):
+    """Opções do módulo Embedding (G6). Prefixo vazio reproduz a busca original."""
+
+    # Instrução aplicada só às perguntas (busca assimétrica). Ex. para o EmbeddingGemma:
+    # "task: search result | query: ". Não altera os vetores dos trechos já indexados.
+    query_prefix: StrictStr = Field(default="", max_length=200)
+
+
 class Settings(StrictModel):
     database_url: str = Field(min_length=1, repr=False)
     llm: LLMConfig
@@ -91,6 +100,8 @@ class Settings(StrictModel):
     modules: dict[str, Switch]
     tagging_method: TaggingMethod = "llm"
     hybrid: HybridConfig = Field(default_factory=HybridConfig)
+    # Seção do módulo G6; não confundir com `embeddings`, que configura o endpoint do modelo.
+    embedding: EmbeddingModuleConfig = Field(default_factory=EmbeddingModuleConfig)
 
     @model_validator(mode="after")
     def validate_pipeline(self) -> Settings:
