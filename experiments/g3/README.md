@@ -1,10 +1,11 @@
 # Corpus e gabarito G3 — Universidade Lúmen
 
-Material fictício criado para avaliar a decomposição de perguntas no `rag-lab`, sem usar o
-corpus ou o gabarito de outros grupos. Não representa uma universidade real. Os textos foram
-preparados para uso no experimento do curso e não contêm dados pessoais nem trechos de
-terceiros. As perguntas e anotações foram revisadas contra os 12 documentos do corpus antes
-de qualquer consulta ao sistema. O gabarito está marcado como fechado após essa revisão.
+Corpus fictício e gabarito criados para avaliar a decomposição de perguntas no `rag-lab`. Os
+textos foram escritos para o experimento do curso, sem dados pessoais ou trechos de terceiros.
+As perguntas e anotações foram conferidas nos 12 documentos. A revisão e o fechamento do
+gabarito ocorreram antes da primeira consulta.
+O desenho do experimento segue o [guia de análise do G3](../../docs/g3-guia-analise.md) e a
+[descrição da decomposição](../../docs/g3-decomposicao.md).
 
 ## Conteúdo
 
@@ -96,7 +97,7 @@ compará-los ainda mostra se o switch muda o comportamento observado.
 
 `G3_DATABASE_URL` permite selecionar um banco exclusivo. Na ausência da variável, os YAMLs
 apontam para `rag_g3` em `127.0.0.1:55432` com as credenciais didáticas do projeto. Antes da
-ingestão e das consultas, confirme que o valor efetivo não aponta para o banco de outro grupo.
+ingestão e das consultas, confirme que o valor efetivo aponta para o banco dedicado ao corpus G3.
 Os quatro YAMLs também devem usar a mesma URL e o mesmo modelo de embeddings, pois essa
 identidade é verificada pela busca vetorial.
 

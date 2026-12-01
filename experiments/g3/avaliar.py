@@ -1,4 +1,4 @@
-"""Avalia a recuperação do G3 contra o gabarito independente, sem usar o G7."""
+"""Avalia a recuperação com decomposição de perguntas usando o gabarito do G3."""
 
 from __future__ import annotations
 

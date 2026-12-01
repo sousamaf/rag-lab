@@ -1,4 +1,4 @@
-# Análise preliminar do G3 — Decomposição
+# Análise do G3 — Decomposição
 
 ## Problema e método
 
@@ -6,7 +6,7 @@ Em RAG, o sistema recupera trechos de uma base documental e usa esses trechos pa
 
 O corpus fictício da Universidade Lúmen tem 12 documentos e 127 trechos. O gabarito foi fechado antes da primeira consulta: 30 perguntas (5 literais, 5 semânticas, 16 compostas e 4 sem resposta), SHA-256 `3182862ae414d2922b21ad88c8cfbe141d02ed291b0e6bc80f130160363a2e28`. Nas compostas, cada parte corresponde a um fato anotado. A cobertura de uma parte exige que todos os trechos anotados para ela apareçam no `top_k`; em C13, por exemplo, a regra de cancelamento e a data da primeira aula são necessárias juntas.
 
-Foram comparados quatro braços: `baseline` (módulo desligado), `referencia` (texto livre), `estruturada` (JSON validado) e `decomposicao` (JSON validado com `skip_simple`). Apenas o recuperador Embedding ficou ligado. Em todos os braços: `top_k=5`, `candidate_k=12`, até três subperguntas, temperatura zero, `embeddinggemma:300m` e `llama3.2:3b`. O banco `rag_g3` foi isolado dos demais grupos. A coleta oficial de recuperação fez uma repetição por pergunta e braço, totalizando **120 consultas, sem falhas**. Ela começou no commit limpo `90b1a88584b4af37bc400d7bc4e579dca82f7a18`, confirmado por `git.dirty=false` no manifesto. O manifesto e os envelopes brutos estão em `data/results/g3/g3_oficial_20261201/`; as tabelas estão em `results/g3_oficial_20261201/`. Uma coleta anterior, feita antes do commit, apresentou as mesmas métricas de qualidade nas 120 linhas; apenas os tempos variaram.
+Foram comparados quatro braços: `baseline` (módulo desligado), `referencia` (texto livre), `estruturada` (JSON validado) e `decomposicao` (JSON validado com `skip_simple`). O recuperador Embedding foi o mesmo em todos os braços, com `top_k=5`, `candidate_k=12`, limite de três subperguntas, temperatura zero, `embeddinggemma:300m` e `llama3.2:3b`. O corpus foi carregado no banco dedicado `rag_g3`. A coleta oficial fez uma repetição por pergunta e braço, totalizando **120 consultas sem falhas**. Ela começou no commit limpo `90b1a88584b4af37bc400d7bc4e579dca82f7a18`, confirmado por `git.dirty=false` no manifesto. O manifesto e os envelopes brutos estão em `data/results/g3/g3_oficial_20261201/`. As tabelas estão em `results/g3_oficial_20261201/`. Uma coleta anterior apresentou as mesmas métricas de qualidade nas 120 consultas, com variação nos tempos.
 
 ## Resultado principal: recuperação
 
@@ -18,6 +18,8 @@ Foram comparados quatro braços: `baseline` (módulo desligado), `referencia` (t
 | decomposicao | 0,8438 | 12/16 | 0,8958 | 870,51 ms | 1 | 2,3125 |
 
 **Nenhum braço melhorou nem piorou a cobertura das partes em qualquer uma das 16 perguntas compostas.** O MRR aumentou, indicando que trechos relevantes apareceram mais cedo na lista em alguns casos, mas a métrica principal não mudou. O baseline já cobria integralmente 12/16 compostas; nas outras, C01, C03 e C07 cobriam metade das partes, e C13 nenhuma. Há espaço para melhora, mas as consultas adicionais não o converteram em cobertura no `top_k` final.
+
+Na C07, que pedia a carga mínima do estágio e a duração máxima do intercâmbio, o modo `referencia` trouxe o trecho sobre o intercâmbio da 3ª para a 1ª posição. O trecho com a carga mínima do estágio ficou fora dos cinco primeiros resultados nos dois braços. A posição do primeiro trecho relevante melhorou e a cobertura ficou em 1 de 2 partes.
 
 Nas 10 perguntas literais e semânticas, todos os braços tiveram cobertura completa. O modo `structured` classificou somente 8/16 compostas como compostas, deixando C01, C02, C04, C05, C07, C08, C13 e C14 sem subperguntas. Entre as quatro compostas não cobertas pelo baseline, apenas C03 gerou subperguntas no modo adaptativo, sem ganho de cobertura. `estruturada` e `decomposicao` produziram os mesmos resultados de recuperação nesta bateria: para as perguntas julgadas simples, o próprio prompt estruturado retornou lista vazia, mesmo sem `skip_simple`.
 
@@ -43,3 +45,7 @@ Rubrica manual de fidelidade: **2** = resposta completa e sustentada; **1** = fa
 Com este corpus, `top_k=5` e esses modelos, **não há evidência de ganho de cobertura pelo G3**. Há melhora de posição de trechos relevantes, acompanhada de uma chamada adicional ao LLM e maior latência. A classificação incorreta de perguntas compostas e a fusão por melhor score dos candidatos ajudam a explicar a falta de ganho; a bateria não isola causalmente o peso de cada mecanismo. A geração mostrou falhas mesmo com evidência correta, portanto a cobertura de recuperação não deve ser apresentada como qualidade da resposta final.
 
 A coleta principal foi feita a partir de um commit limpo e possui manifesto reproduzível. Ainda há **uma única repetição** por braço, e os tempos dependem da carga local. A amostra `full` permanece exploratória porque foi escolhida depois de ver os resultados de recuperação. Mudanças de `top_k`, corpus ou prompt devem ser identificadas como experimentos novos, com o gabarito já fechado.
+
+## Conclusão
+
+Para a configuração testada, a recomendação é manter a decomposição desligada por padrão. Com o corpus da Universidade Lúmen e `top_k=5`, os quatro braços recuperaram todas as partes de **12 das 16 perguntas compostas**. A decomposição melhorou a posição de alguns trechos relevantes e manteve a cobertura. Nas perguntas compostas, o modo adaptativo exigiu uma chamada adicional ao modelo de linguagem por consulta e elevou o tempo mediano de recuperação de **56 ms para 871 ms**. Diante desse custo, o ganho de posição não justificou a ativação para o objetivo medido de cobrir todas as partes.
