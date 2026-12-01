@@ -1,0 +1,156 @@
+"""Testes das métricas e da instrumentação próprias da bateria G3."""
+
+import csv
+import json
+from pathlib import Path
+
+import yaml
+
+from experiments.g3.avaliar import digest, evaluate, evaluate_record
+from experiments.g3.rodar import InstrumentedProviders, check_trace
+from rag_lab.config import load_settings
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _record(labels: list[str], *, status: str = "ok") -> dict:
+    evidence = [
+        {
+            "source": label.rsplit(":", 1)[0],
+            "position": int(label.rsplit(":", 1)[1]),
+            "score": 1.0 - i / 10,
+        }
+        for i, label in enumerate(labels)
+    ]
+    return {
+        "config": "decomposicao",
+        "question_id": "C13",
+        "perfil": "composta",
+        "rep": 1,
+        "status": status,
+        "wall_ms": 100.0,
+        "calls": {"chat_calls": 1, "embed_calls": 1, "embed_texts": 3},
+        "envelope": {
+            "evidence": evidence,
+            "queries": ["pergunta", "subpergunta"],
+            "attributes": {"decomposicao": {"adicionadas": 1, "composta": True}},
+            "trace": [{"module": "decomposicao", "duration_ms": 20.0}],
+        },
+    }
+
+
+def test_c13_requires_both_snippets_for_its_first_part() -> None:
+    gold = yaml.safe_load(
+        (ROOT / "experiments/g3/perguntas_gabarito.yaml").read_text(encoding="utf-8")
+    )
+    spec = next(q for q in gold["perguntas"] if q["id"] == "C13")
+    one_missing = evaluate_record(
+        _record(["01_calendario_matricula.md:2", "11_avaliacao_certificados.md:1"]), spec, 5
+    )
+    assert one_missing["cobertura_partes"] == 0.5
+    assert one_missing["cobertura_completa"] == 0
+    assert one_missing["recall_trecho"] == 0.6667
+
+    complete = evaluate_record(
+        _record(
+            [
+                "01_calendario_matricula.md:2",
+                "01_calendario_matricula.md:3",
+                "11_avaliacao_certificados.md:1",
+            ]
+        ),
+        spec,
+        5,
+    )
+    assert complete["cobertura_partes"] == 1
+    assert complete["cobertura_completa"] == 1
+
+
+def test_decomposition_failure_counts_as_zero_coverage() -> None:
+    gold = yaml.safe_load(
+        (ROOT / "experiments/g3/perguntas_gabarito.yaml").read_text(encoding="utf-8")
+    )
+    spec = next(q for q in gold["perguntas"] if q["id"] == "C13")
+    result = evaluate_record(_record([], status="decomposition_error"), spec, 5)
+    assert result["cobertura_partes"] == 0
+    assert result["cobertura_completa"] == 0
+
+
+def test_retrieval_mode_skips_only_final_generation() -> None:
+    class FakeProviders:
+        def chat(self, system: str, user: str) -> str:
+            return "subpergunta"
+
+        def chat_json(self, system: str, user: str, *, schema: dict) -> str:
+            return '{"composta": true, "subperguntas": ["subpergunta"]}'
+
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0] for _ in texts]
+
+    providers = InstrumentedProviders(FakeProviders(), mode="retrieval")
+    assert providers.chat("Você é um assistente didático. Responda", "pergunta").startswith("[")
+    assert providers.chat("Decomponha", "pergunta") == "subpergunta"
+    providers.chat_json("JSON", "pergunta", schema={})
+    providers.embed(["a", "b"])
+    assert providers.counts() == {
+        "chat_calls": 2,
+        "embed_calls": 1,
+        "embed_texts": 2,
+        "generation_skipped": 1,
+    }
+
+
+def test_trace_checks_real_bypass_and_execution() -> None:
+    base = load_settings(ROOT / "experiments/g3/configs/baseline.yaml")
+    active = load_settings(ROOT / "experiments/g3/configs/decomposicao.yaml")
+    check_trace(
+        {
+            "question": "Q",
+            "queries": ["Q"],
+            "attributes": {},
+            "trace": [{"module": "decomposicao", "status": "bypass"}],
+        },
+        base,
+    )
+    check_trace(
+        {
+            "question": "Q",
+            "queries": ["Q", "sub Q"],
+            "attributes": {"decomposicao": {"adicionadas": 1}},
+            "trace": [{"module": "decomposicao", "status": "executed"}],
+        },
+        active,
+    )
+
+
+def test_evaluator_writes_paired_comparison(tmp_path: Path) -> None:
+    gold = ROOT / "experiments/g3/perguntas_gabarito.yaml"
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    manifest = {
+        "signature": {"gabarito_sha256": digest(gold), "mode": "retrieval"},
+        "configs": {"baseline": {"top_k": 5}, "decomposicao": {"top_k": 5}},
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    baseline = _record(["11_avaliacao_certificados.md:1"])
+    baseline["config"] = "baseline"
+    active = _record(
+        [
+            "01_calendario_matricula.md:2",
+            "01_calendario_matricula.md:3",
+            "11_avaliacao_certificados.md:1",
+        ]
+    )
+    for record in (baseline, active):
+        record.update(mode="retrieval", question="Pergunta C13")
+        folder = run_dir / record["config"]
+        folder.mkdir()
+        (folder / "C13__rep1.json").write_text(json.dumps(record), encoding="utf-8")
+
+    output = tmp_path / "analysis"
+    assert evaluate(run_dir, gold, output)["registros"] == 2
+    with (output / "comparacoes.csv").open(encoding="utf-8-sig", newline="") as file:
+        comparison = list(csv.DictReader(file))
+    assert len(comparison) == 1
+    assert float(comparison[0]["delta_cobertura"]) == 0.5
+    assert (output / "relatorio.md").exists()

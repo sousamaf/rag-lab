@@ -1,0 +1,17 @@
+﻿config,perfil,n,falhas,cobertura_partes_media,cobertura_completa_taxa,recall_trecho_medio,recall_documento_medio,mrr_medio,consultas_media,subperguntas_media,chat_calls_media,embed_texts_media,decomposicao_ms_mediana,wall_ms_mediana
+baseline,composta,16,0,0.8438,0.75,0.8646,0.9375,0.7917,1.0,0.0,0.0,1.0,0.001,57.57
+baseline,literal,5,0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0.0,1.0,0.001,51.235
+baseline,sem_resposta,4,0,,,,,,1.0,0.0,0.0,1.0,0.001,68.187
+baseline,semantica,5,0,1.0,1.0,1.0,1.0,0.9,1.0,0.0,0.0,1.0,0.001,63.431
+decomposicao,composta,16,0,0.8438,0.75,0.8646,0.9375,0.8958,2.3125,1.3125,1.0,2.3125,860.738,970.357
+decomposicao,literal,5,0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0,540.131,629.601
+decomposicao,sem_resposta,4,0,,,,,,1.0,0.0,1.0,1.0,549.803,622.638
+decomposicao,semantica,5,0,1.0,1.0,1.0,1.0,0.9,1.0,0.0,1.0,1.0,528.713,591.175
+estruturada,composta,16,0,0.8438,0.75,0.8646,0.9375,0.8958,2.3125,1.3125,1.0,2.3125,819.226,921.086
+estruturada,literal,5,0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,1.0,1.0,555.323,624.073
+estruturada,sem_resposta,4,0,,,,,,1.0,0.0,1.0,1.0,576.889,639.091
+estruturada,semantica,5,0,1.0,1.0,1.0,1.0,0.9,1.0,0.0,1.0,1.0,572.44,630.093
+referencia,composta,16,0,0.8438,0.75,0.8646,0.9688,0.9375,4.0,3.0,1.0,4.0,2140.386,2387.564
+referencia,literal,5,0,1.0,1.0,1.0,1.0,1.0,4.0,3.0,1.0,4.0,2100.481,2308.257
+referencia,sem_resposta,4,0,,,,,,4.0,3.0,1.0,4.0,2655.214,2856.347
+referencia,semantica,5,0,1.0,1.0,1.0,1.0,0.9,4.0,3.0,1.0,4.0,2949.902,3142.649
