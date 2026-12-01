@@ -4,6 +4,8 @@ Compara, com os mesmos valores de top_k, a recuperação semântica:
 
 - B0: Embedding original, sem prefixo (baseline);
 - M1: técnica do G6, prefixo de consulta configurado no YAML (`embedding.query_prefix`);
+- M1qa: M1 com o prompt de pergunta-resposta do EmbeddingGemma (só muda o YAML);
+- M3: consulta dupla (`embedding.dual_query`): média dos vetores com e sem prefixo;
 - M2 (extra): M1 + trechos vetorizados com o prefixo de documento do EmbeddingGemma.
   O M2 roda só aqui: exigiria mudar a ingestão compartilhada para entrar no RAG.
 
@@ -46,6 +48,11 @@ from rag_lab.modules.embedding import Embedding  # noqa: E402
 G6_DIR = Path(__file__).resolve().parent
 DEFAULT_B0 = G6_DIR / "configs" / "b0_baseline.yaml"
 DEFAULT_M1 = G6_DIR / "configs" / "m1_query_prefix.yaml"
+# Variantes extras do próprio módulo (só mudam a seção `embedding:` do YAML).
+DEFAULT_EXTRAS = (
+    ("M1qa", G6_DIR / "configs" / "m1qa_qa_prefix.yaml"),
+    ("M3", G6_DIR / "configs" / "m3_dual_query.yaml"),
+)
 DEFAULT_GOLD = REPO_ROOT / "experiments" / "g7" / "perguntas_gabarito.yaml"
 DEFAULT_CORPUS = REPO_ROOT / "experiments" / "g7" / "corpus"
 DEFAULT_OUT = G6_DIR / "results"
@@ -363,6 +370,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--ks", type=int, nargs="+", default=list(DEFAULT_KS))
     parser.add_argument("--repeats", type=int, default=3, help="repetições para medir latência")
     parser.add_argument("--skip-m2", action="store_true", help="não roda a variante extra M2")
+    parser.add_argument(
+        "--skip-extras", action="store_true", help="não roda as variantes M1qa e M3"
+    )
     return parser.parse_args(argv)
 
 
@@ -377,6 +387,15 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("B0 deve ter prefixo vazio e M1 deve definir embedding.query_prefix.")
     if max(ks) > b0.pipeline.candidate_k:
         raise SystemExit("O maior top_k não pode passar de pipeline.candidate_k.")
+    variants = [("B0", b0), ("M1", m1)]
+    if not args.skip_extras:
+        for name, path in DEFAULT_EXTRAS:
+            extra = load_settings(path)
+            if b0.model_dump(exclude={"embedding"}) != extra.model_dump(exclude={"embedding"}):
+                raise SystemExit(f"{name} deve ser idêntico ao B0, exceto pela seção `embedding:`.")
+            if not extra.embedding.query_prefix:
+                raise SystemExit(f"{name} deve definir embedding.query_prefix.")
+            variants.append((name, extra))
 
     from rag_lab.ingestion import ingest_directory
     from rag_lab.providers import Providers
@@ -394,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
     providers.embed(["aquecimento do modelo"])  # a 1ª chamada inclui o carregamento do modelo
 
     records = []
-    for name, settings in (("B0", b0), ("M1", m1)):
+    for name, settings in variants:
         print(f"Avaliando {name}...")
         services = Services(settings, store, providers)
         records += evaluate_variant(name, services, questions, ks, args.repeats)
@@ -428,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
         "ks": list(ks),
         "repeats": args.repeats,
         "query_prefix_m1": m1.embedding.query_prefix,
+        "variants": {name: settings.embedding.model_dump() for name, settings in variants},
         "document_prefix_m2": None if args.skip_m2 else DOCUMENT_PREFIX,
         "gold": str(args.gold.relative_to(REPO_ROOT))
         if args.gold.is_relative_to(REPO_ROOT)

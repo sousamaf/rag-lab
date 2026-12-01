@@ -89,6 +89,18 @@ def test_variant_configs_differ_only_by_query_prefix(monkeypatch):
     assert max(KS) <= b0.pipeline.candidate_k
 
 
+def test_extra_variants_change_only_the_embedding_section(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    b0 = load_settings(rodar.DEFAULT_B0)
+    extras = {name: load_settings(path) for name, path in rodar.DEFAULT_EXTRAS}
+    for extra in extras.values():
+        assert b0.model_dump(exclude={"embedding"}) == extra.model_dump(exclude={"embedding"})
+    assert extras["M1qa"].embedding.query_prefix == "task: question answering | query: "
+    assert not extras["M1qa"].embedding.dual_query
+    assert extras["M3"].embedding.query_prefix == "task: search result | query: "
+    assert extras["M3"].embedding.dual_query
+
+
 class GoldStore:
     """Store falso: devolve o trecho relevante em 1º lugar para a pergunta Q1."""
 
@@ -196,5 +208,6 @@ def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch):
     result = json.loads((run_dir / "resultado.json").read_text(encoding="utf-8"))
     assert result["manifest"]["documents"] == 12
     assert result["manifest"]["questions"] == 24
-    assert set(result["summary"]) == {"B0", "M1", "M2"}
+    assert list(result["summary"]) == ["B0", "M1", "M1qa", "M3", "M2"]
+    assert result["manifest"]["variants"]["M3"]["dual_query"] is True
     assert "## T1" in (run_dir / "tabelas.md").read_text(encoding="utf-8")

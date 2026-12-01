@@ -18,7 +18,17 @@ embedding:
 - Aplicado **só às perguntas**, dentro do `embedding.py`. O documento hipotético do HyDE (G2) não recebe o prefixo.
 - Os vetores dos trechos não mudam: a `embedding_key` é a mesma e **não é preciso reingerir**.
 - Sem a seção (ou com o prefixo vazio), o comportamento é **idêntico ao original**.
-- Telemetria em `attributes.embedding`: prefixo usado, quantidade de consultas e de textos vetorizados.
+- Telemetria em `attributes.embedding`: prefixo usado, consulta dupla, quantidade de consultas e de textos vetorizados.
+
+### Consulta dupla (opcional)
+
+```yaml
+embedding:
+  query_prefix: "task: search result | query: "
+  dual_query: true
+```
+
+Cada pergunta é vetorizada **com e sem prefixo** (no mesmo lote, uma chamada ao modelo) e a busca usa a **média normalizada dos dois vetores**. Como os trechos são comparados por cosseno, isso equivale a ordenar pela média dos dois cossenos: o score continua na escala original, compatível com o Hybrid do G7. Custa uma vetorização a mais por pergunta e nenhuma busca extra. Exige `query_prefix`.
 
 ## 2. Desenho experimental
 
@@ -26,10 +36,12 @@ embedding:
 |---|---|---|
 | **B0** | Baseline: Embedding original, sem prefixo (`configs/b0_baseline.yaml`) | módulo |
 | **M1** | Técnica do G6: prefixo de consulta (`configs/m1_query_prefix.yaml`) | módulo |
+| **M1qa** | M1 com o prompt de pergunta-resposta (`task: question answering \| query: `, `configs/m1qa_qa_prefix.yaml`) | módulo (só YAML) |
+| **M3** | Consulta dupla: média dos vetores com e sem prefixo (`configs/m3_dual_query.yaml`) | módulo |
 | **M2** | Extra: M1 + trechos reindexados com o prefixo de documento | só no script |
 
 - **O M2 não entra no RAG:** exigiria mudar a ingestão, que é compartilhada por todos os grupos. Ele serve para medir quanto se ganharia aplicando o prefixo dos dois lados.
-- **Constantes:** modelo `embeddinggemma:300m` (768 dimensões), `candidate_k: 12`, `max_sentence_chars: 1000`, corpus e gabarito. B0 e M1 diferem **só** pela seção `embedding:` (o script verifica isso).
+- **Constantes:** modelo `embeddinggemma:300m` (768 dimensões), `candidate_k: 12`, `max_sentence_chars: 1000`, corpus e gabarito. B0, M1, M1qa e M3 diferem **só** pela seção `embedding:` (o script verifica isso).
 - **Só o recuperador:** o script chama o módulo Embedding direto, sem gerar resposta com o LLM. O resultado mede a técnica isoladamente e é determinístico.
 - **Banco próprio:** `rag_g6`, criado automaticamente na mesma instância do PostgreSQL. A base do seu RAG não é tocada.
 - **Ingestão** com `tagging_method: terms`, para não chamar o LLM.
@@ -73,7 +85,8 @@ Usa `DATABASE_URL` do `.env` (padrão `postgresql://rag:rag@localhost:5432/rag`)
 |---|---|---|
 | `--ks 1 3 5 10` | 1 3 5 10 | valores de `top_k` (máximo = `candidate_k`) |
 | `--repeats 3` | 3 | repetições para medir latência |
-| `--skip-m2` | — | roda só B0 e M1 |
+| `--skip-m2` | — | não roda o M2 |
+| `--skip-extras` | — | não roda M1qa e M3 |
 | `--database-name rag_g6` | `rag_g6` | banco usado pelo experimento |
 | `--b0`, `--m1`, `--gold`, `--corpus`, `--out` | arquivos deste diretório e do G7 | trocar entradas e saída |
 

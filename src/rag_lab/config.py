@@ -90,6 +90,15 @@ class EmbeddingModuleConfig(StrictModel):
     # Instrução aplicada só às perguntas (busca assimétrica). Ex. para o EmbeddingGemma:
     # "task: search result | query: ". Não altera os vetores dos trechos já indexados.
     query_prefix: StrictStr = Field(default="", max_length=200)
+    # Consulta dupla: vetoriza a pergunta com e sem prefixo e busca com a média normalizada
+    # dos dois vetores (equivale a ordenar pela média dos dois cossenos). Exige query_prefix.
+    dual_query: StrictBool = False
+
+    @model_validator(mode="after")
+    def validate_dual_query(self) -> EmbeddingModuleConfig:
+        if self.dual_query and not self.query_prefix:
+            raise ValueError("embedding.dual_query exige embedding.query_prefix.")
+        return self
 
 
 class Settings(StrictModel):
