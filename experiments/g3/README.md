@@ -151,12 +151,32 @@ usam diretamente PostgreSQL e Ollama; não precisam da API em execução.
 
 ## Resultados coletados em 1º de dezembro de 2026
 
-A análise e a interpretação estão em [analise-preliminar.md](analise-preliminar.md). A bateria
-principal, feita a partir de um commit limpo, está em `results/g3_oficial_20261201/` (120/120
-consultas válidas). Os envelopes e o manifesto correspondentes estão em
-`data/results/g3/g3_oficial_20261201/`, ignorado pelo Git. A amostra de respostas completas e
-sua revisão manual estão em `results/g3_geracao_amostra_20261201/`.
+A análise e a interpretação estão em [analise.md](analise.md). A bateria principal está em
+`results/g3_oficial_20261201/` (120/120 consultas válidas). Os envelopes e o manifesto
+correspondentes estão em `data/results/g3/g3_oficial_20261201/`, ignorado pelo Git. A amostra
+de respostas completas e sua revisão manual estão em `results/g3_geracao_amostra_20261201/`.
 
 Ao reexecutar `avaliar.py` para uma bateria `full`, as notas humanas existentes são preservadas
 somente quando a resposta e as fontes daquela linha continuam iguais. Se elas mudarem, a linha
 volta sem nota para exigir uma nova revisão.
+
+## Divergências e limitações
+
+| Item | Previsto | Feito |
+| --- | --- | --- |
+| Commit da bateria oficial | Rodar de um commit limpo que esteja no histórico | O manifesto registra `90b1a88` com `git.dirty=false`, mas esse commit foi reescrito antes do push e não existe na branch publicada. Os números não mudam; a ligação entre resultado e código é que não pode ser conferida |
+| Gabarito fechado antes da coleta | Registrado em commit anterior ao da primeira execução | Corpus, gabarito, coletor e resultados entraram no mesmo commit; o fechamento prévio é declarado, mas o histórico não o comprova. O hash do gabarito está no manifesto |
+| Recuperadores | Uma bateria com Embedding e outra com BM25 | Só Embedding. A comparação com BM25 está na análise do G3 em `exp/g3-analise`, com outro corpus |
+| Pilotos e coletas repetidas | — | Só a bateria oficial e a amostra `full` ficam versionadas; o piloto e a coleta anterior, com as mesmas métricas de qualidade, foram removidos de `results/` |
+
+Para fechar a primeira divergência, rode de novo a bateria a partir de um commit publicado,
+com a árvore limpa, e substitua `results/g3_oficial_20261201/` pela nova pasta:
+
+```powershell
+git status --porcelain   # precisa sair vazio
+.\.venv\Scripts\python.exe experiments/g3/validar_corpus.py
+.\.venv\Scripts\python.exe experiments/g3/rodar.py --run-id g3_oficial_AAAAMMDD
+.\.venv\Scripts\python.exe experiments/g3/avaliar.py --run-dir data/results/g3/g3_oficial_AAAAMMDD
+```
+
+Com `temperature: 0`, a recuperação deve repetir as métricas de qualidade; só os tempos variam.

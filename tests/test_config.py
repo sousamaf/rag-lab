@@ -113,7 +113,6 @@ def test_invalid_hybrid_config_rejected(config_data, hybrid_cfg):
         Settings.model_validate(config_data)
 
 
-
 def test_decomposicao_defaults_reproduce_reference(config_data):
     config_data["tagging_method"] = "llm"
     config_data["modules"]["decomposicao"] = {"enabled": True}

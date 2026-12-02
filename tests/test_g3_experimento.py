@@ -1,26 +1,44 @@
 """Testes das métricas e da instrumentação próprias da bateria G3."""
 
 import csv
+import importlib.util
 import json
 from pathlib import Path
 
 import yaml
 
-from experiments.g3.avaliar import digest, evaluate, evaluate_record
-from experiments.g3.rodar import InstrumentedProviders, check_trace
 from rag_lab.config import load_settings
 
 ROOT = Path(__file__).resolve().parents[1]
+GOLD_PATH = ROOT / "experiments/g3/perguntas_gabarito.yaml"
 
 
-def _record(labels: list[str], *, status: str = "ok") -> dict:
+def import_script(name: str):
+    """Os scripts do experimento não são pacote; o CI roda o pytest sem a raiz no sys.path."""
+    path = ROOT / "experiments" / "g3" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"g3_{name}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+avaliar = import_script("avaliar")
+rodar = import_script("rodar")
+
+
+def find_question(question_id: str) -> dict:
+    gold = yaml.safe_load(GOLD_PATH.read_text(encoding="utf-8"))
+    return next(question for question in gold["perguntas"] if question["id"] == question_id)
+
+
+def build_record(labels: list[str], *, status: str = "ok") -> dict:
     evidence = [
         {
             "source": label.rsplit(":", 1)[0],
             "position": int(label.rsplit(":", 1)[1]),
-            "score": 1.0 - i / 10,
+            "score": 1.0 - index / 10,
         }
-        for i, label in enumerate(labels)
+        for index, label in enumerate(labels)
     ]
     return {
         "config": "decomposicao",
@@ -40,26 +58,25 @@ def _record(labels: list[str], *, status: str = "ok") -> dict:
 
 
 def test_c13_requires_both_snippets_for_its_first_part() -> None:
-    gold = yaml.safe_load(
-        (ROOT / "experiments/g3/perguntas_gabarito.yaml").read_text(encoding="utf-8")
-    )
-    spec = next(q for q in gold["perguntas"] if q["id"] == "C13")
-    one_missing = evaluate_record(
-        _record(["01_calendario_matricula.md:2", "11_avaliacao_certificados.md:1"]), spec, 5
+    question = find_question("C13")
+    one_missing = avaliar.evaluate_record(
+        build_record(["01_calendario_matricula.md:2", "11_avaliacao_certificados.md:1"]),
+        question,
+        5,
     )
     assert one_missing["cobertura_partes"] == 0.5
     assert one_missing["cobertura_completa"] == 0
     assert one_missing["recall_trecho"] == 0.6667
 
-    complete = evaluate_record(
-        _record(
+    complete = avaliar.evaluate_record(
+        build_record(
             [
                 "01_calendario_matricula.md:2",
                 "01_calendario_matricula.md:3",
                 "11_avaliacao_certificados.md:1",
             ]
         ),
-        spec,
+        question,
         5,
     )
     assert complete["cobertura_partes"] == 1
@@ -67,11 +84,8 @@ def test_c13_requires_both_snippets_for_its_first_part() -> None:
 
 
 def test_decomposition_failure_counts_as_zero_coverage() -> None:
-    gold = yaml.safe_load(
-        (ROOT / "experiments/g3/perguntas_gabarito.yaml").read_text(encoding="utf-8")
-    )
-    spec = next(q for q in gold["perguntas"] if q["id"] == "C13")
-    result = evaluate_record(_record([], status="decomposition_error"), spec, 5)
+    question = find_question("C13")
+    result = avaliar.evaluate_record(build_record([], status="decomposition_error"), question, 5)
     assert result["cobertura_partes"] == 0
     assert result["cobertura_completa"] == 0
 
@@ -87,12 +101,12 @@ def test_retrieval_mode_skips_only_final_generation() -> None:
         def embed(self, texts: list[str]) -> list[list[float]]:
             return [[1.0] for _ in texts]
 
-    providers = InstrumentedProviders(FakeProviders(), mode="retrieval")
+    providers = rodar.InstrumentedProviders(FakeProviders(), mode="retrieval")
     assert providers.chat("Você é um assistente didático. Responda", "pergunta").startswith("[")
     assert providers.chat("Decomponha", "pergunta") == "subpergunta"
     providers.chat_json("JSON", "pergunta", schema={})
     providers.embed(["a", "b"])
-    assert providers.counts() == {
+    assert providers.get_counts() == {
         "chat_calls": 2,
         "embed_calls": 1,
         "embed_texts": 2,
@@ -101,54 +115,53 @@ def test_retrieval_mode_skips_only_final_generation() -> None:
 
 
 def test_trace_checks_real_bypass_and_execution() -> None:
-    base = load_settings(ROOT / "experiments/g3/configs/baseline.yaml")
-    active = load_settings(ROOT / "experiments/g3/configs/decomposicao.yaml")
-    check_trace(
+    baseline_settings = load_settings(ROOT / "experiments/g3/configs/baseline.yaml")
+    active_settings = load_settings(ROOT / "experiments/g3/configs/decomposicao.yaml")
+    rodar.check_trace(
         {
             "question": "Q",
             "queries": ["Q"],
             "attributes": {},
             "trace": [{"module": "decomposicao", "status": "bypass"}],
         },
-        base,
+        baseline_settings,
     )
-    check_trace(
+    rodar.check_trace(
         {
             "question": "Q",
             "queries": ["Q", "sub Q"],
             "attributes": {"decomposicao": {"adicionadas": 1}},
             "trace": [{"module": "decomposicao", "status": "executed"}],
         },
-        active,
+        active_settings,
     )
 
 
 def test_evaluator_writes_paired_comparison(tmp_path: Path) -> None:
-    gold = ROOT / "experiments/g3/perguntas_gabarito.yaml"
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     manifest = {
-        "signature": {"gabarito_sha256": digest(gold), "mode": "retrieval"},
+        "signature": {"gabarito_sha256": avaliar.calculate_digest(GOLD_PATH), "mode": "retrieval"},
         "configs": {"baseline": {"top_k": 5}, "decomposicao": {"top_k": 5}},
     }
     (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    baseline = _record(["11_avaliacao_certificados.md:1"])
-    baseline["config"] = "baseline"
-    active = _record(
+    baseline_record = build_record(["11_avaliacao_certificados.md:1"])
+    baseline_record["config"] = "baseline"
+    active_record = build_record(
         [
             "01_calendario_matricula.md:2",
             "01_calendario_matricula.md:3",
             "11_avaliacao_certificados.md:1",
         ]
     )
-    for record in (baseline, active):
+    for record in (baseline_record, active_record):
         record.update(mode="retrieval", question="Pergunta C13")
         folder = run_dir / record["config"]
         folder.mkdir()
         (folder / "C13__rep1.json").write_text(json.dumps(record), encoding="utf-8")
 
     output = tmp_path / "analysis"
-    assert evaluate(run_dir, gold, output)["registros"] == 2
+    assert avaliar.evaluate(run_dir, GOLD_PATH, output)["registros"] == 2
     with (output / "comparacoes.csv").open(encoding="utf-8-sig", newline="") as file:
         comparison = list(csv.DictReader(file))
     assert len(comparison) == 1
@@ -157,23 +170,22 @@ def test_evaluator_writes_paired_comparison(tmp_path: Path) -> None:
 
 
 def test_full_evaluation_preserves_manual_review_on_rerun(tmp_path: Path) -> None:
-    gold = ROOT / "experiments/g3/perguntas_gabarito.yaml"
     run_dir = tmp_path / "run"
     folder = run_dir / "baseline"
     folder.mkdir(parents=True)
     manifest = {
-        "signature": {"gabarito_sha256": digest(gold), "mode": "full"},
+        "signature": {"gabarito_sha256": avaliar.calculate_digest(GOLD_PATH), "mode": "full"},
         "configs": {"baseline": {"top_k": 5}},
     }
     (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    record = _record(["01_calendario_matricula.md:0"])
+    record = build_record(["01_calendario_matricula.md:0"])
     record.update(config="baseline", question_id="L01", mode="full", question="Pergunta L01")
     record["envelope"]["answer"] = "12 de março [1]"
     record["envelope"]["evidence"][0]["text"] = "Matrícula regular até 12 de março."
     (folder / "L01__rep1.json").write_text(json.dumps(record), encoding="utf-8")
 
     output = tmp_path / "analysis"
-    evaluate(run_dir, gold, output)
+    avaliar.evaluate(run_dir, GOLD_PATH, output)
     review_path = output / "revisao_humana.csv"
     with review_path.open(encoding="utf-8-sig", newline="") as file:
         rows = list(csv.DictReader(file))
@@ -185,7 +197,7 @@ def test_full_evaluation_preserves_manual_review_on_rerun(tmp_path: Path) -> Non
         writer.writeheader()
         writer.writerows(rows)
 
-    evaluate(run_dir, gold, output)
+    avaliar.evaluate(run_dir, GOLD_PATH, output)
     with review_path.open(encoding="utf-8-sig", newline="") as file:
         preserved = list(csv.DictReader(file))
     assert preserved[0]["fidelidade_0_a_2"] == "2"
