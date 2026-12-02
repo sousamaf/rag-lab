@@ -1,0 +1,10 @@
+﻿config,question_id,rep,baseline_status,status,baseline_cobertura,cobertura,delta_cobertura,baseline_completa,completa,delta_wall_ms,delta_chat_calls,delta_embed_texts
+referencia,C01,1,ok,ok,0.5,0.5,0.0,0.0,0.0,-1204.748,1,3
+referencia,C02,1,ok,ok,1.0,1.0,0.0,1.0,1.0,-1833.454,1,3
+referencia,C13,1,ok,ok,0.0,0.0,0.0,0.0,0.0,1862.774,1,3
+estruturada,C01,1,ok,ok,0.5,0.5,0.0,0.0,0.0,2623.143,1,0
+estruturada,C02,1,ok,ok,1.0,1.0,0.0,1.0,1.0,-2728.964,1,0
+estruturada,C13,1,ok,ok,0.0,0.0,0.0,0.0,0.0,-246.985,1,0
+decomposicao,C01,1,ok,ok,0.5,0.5,0.0,0.0,0.0,-291.085,1,0
+decomposicao,C02,1,ok,ok,1.0,1.0,0.0,1.0,1.0,-6528.696,1,0
+decomposicao,C13,1,ok,ok,0.0,0.0,0.0,0.0,0.0,-736.865,1,0

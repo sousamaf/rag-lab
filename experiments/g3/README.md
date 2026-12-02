@@ -156,34 +156,48 @@ para conferir fidelidade e citações; ele não atribui essas notas automaticame
 A API do projeto usa a porta 8000, configurada no `.env` local. Os scripts do experimento
 usam diretamente PostgreSQL e Ollama; não precisam da API em execução.
 
-## Resultados coletados em 1º de dezembro de 2026
+## Resultados
 
-A análise e a interpretação estão em [analise.md](analise.md). A bateria principal está em
-`results/g3_oficial_20261201/` (120/120 consultas válidas). Os envelopes e o manifesto
-correspondentes estão em `data/results/g3/g3_oficial_20261201/`, ignorado pelo Git. A amostra
-de respostas completas e sua revisão manual estão em `results/g3_geracao_amostra_20261201/`.
+A análise e a interpretação estão em [analise.md](analise.md). As baterias oficiais rodaram em
+2 de dezembro de 2026 a partir do commit `44e6532`, com a árvore limpa, no banco `rag_g3_lumen`
+(`G3_DATABASE_URL=postgresql://rag:rag@127.0.0.1:5432/rag_g3_lumen`) e no Ollama 0.40.19 em
+container com GPU:
+
+| Pasta em `results/` | Conteúdo |
+| --- | --- |
+| `g3_oficial_embedding_20261202/` | Recuperação com Embedding, 120/120 consultas válidas |
+| `g3_oficial_bm25_20261202/` | Recuperação com BM25, 120/120 consultas válidas |
+| `g3_geracao_amostra_20261202/` | Amostra `full` de 24 respostas; 7 notas manuais mantidas, 17 pendentes |
+| `g3_geracao_amostra_20261201/` | Amostra `full` anterior, com Ollama nativo, revisada à mão nas 24 respostas |
+
+Os envelopes e os manifestos estão em `data/results/g3/<run_id>/`, ignorado pelo Git.
 
 Ao reexecutar `avaliar.py` para uma bateria `full`, as notas humanas existentes são preservadas
 somente quando a resposta e as fontes daquela linha continuam iguais. Se elas mudarem, a linha
-volta sem nota para exigir uma nova revisão.
+volta sem nota para exigir uma nova revisão. Para levar as notas de uma amostra para outra,
+copie o `revisao_humana.csv` para a pasta nova antes de avaliar.
 
 ## Divergências e limitações
 
 | Item | Previsto | Feito |
 | --- | --- | --- |
-| Commit da bateria oficial | Rodar de um commit limpo que esteja no histórico | O manifesto registra `90b1a88` com `git.dirty=false`, mas esse commit foi reescrito antes do push e não existe na branch publicada. Os números não mudam; a ligação entre resultado e código é que não pode ser conferida |
-| Gabarito fechado antes da coleta | Registrado em commit anterior ao da primeira execução | Corpus, gabarito, coletor e resultados entraram no mesmo commit; o fechamento prévio é declarado, mas o histórico não o comprova. O hash do gabarito está no manifesto |
-| Recuperadores | Uma bateria com Embedding e outra com BM25 | Só Embedding. A comparação com BM25 está na análise do G3 em `exp/g3-analise`, com outro corpus |
-| Pilotos e coletas repetidas | — | Só a bateria oficial e a amostra `full` ficam versionadas; o piloto e a coleta anterior, com as mesmas métricas de qualidade, foram removidos de `results/` |
+| Commit da bateria oficial | Rodar de um commit limpo que esteja no histórico | A primeira bateria (1º/12) registrava `90b1a88`, reescrito antes do push. Ela foi substituída pelas baterias de 2/12, do commit publicado `44e6532`, com a mesma cobertura em todas as perguntas |
+| Gabarito fechado antes da coleta | Registrado em commit anterior ao da primeira execução | Corpus, gabarito, coletor e resultados entraram no mesmo commit; o fechamento prévio é declarado, mas o histórico não o comprova. O hash do gabarito está nos manifestos |
+| Recuperadores | Uma bateria com Embedding e outra com BM25 | Feito em 2/12 (`configs/bm25/`, `--retriever bm25`) |
+| Ambiente do modelo | Mesmo Ollama em todas as coletas | A coleta de 1º/12 usou o Ollama nativo e a de 2/12, o container `ollama/ollama:0.40.19`. A cobertura não mudou; o texto livre da `referencia` e as respostas finais mudaram |
+| Revisão humana da geração | Todas as respostas da amostra revisadas | A amostra de 1º/12 está revisada. Na de 2/12, 17 das 24 respostas mudaram de texto e estão **pendentes** em `results/g3_geracao_amostra_20261202/revisao_humana.csv` |
+| Pilotos e coletas repetidas | — | Só as baterias oficiais e as amostras `full` ficam versionadas; pilotos e coletas substituídas foram removidos de `results/` |
 
-Para fechar a primeira divergência, rode de novo a bateria a partir de um commit publicado,
-com a árvore limpa, e substitua `results/g3_oficial_20261201/` pela nova pasta:
+Para repetir as baterias, use um commit publicado e a árvore limpa:
 
 ```powershell
 git status --porcelain   # precisa sair vazio
 .\.venv\Scripts\python.exe experiments/g3/validar_corpus.py
-.\.venv\Scripts\python.exe experiments/g3/rodar.py --run-id g3_oficial_AAAAMMDD
-.\.venv\Scripts\python.exe experiments/g3/avaliar.py --run-dir data/results/g3/g3_oficial_AAAAMMDD
+.\.venv\Scripts\python.exe experiments/g3/rodar.py --retriever embedding --run-id g3_oficial_embedding_AAAAMMDD
+.\.venv\Scripts\python.exe experiments/g3/rodar.py --retriever bm25 --run-id g3_oficial_bm25_AAAAMMDD
+.\.venv\Scripts\python.exe experiments/g3/avaliar.py --run-dir data/results/g3/g3_oficial_embedding_AAAAMMDD
+.\.venv\Scripts\python.exe experiments/g3/avaliar.py --run-dir data/results/g3/g3_oficial_bm25_AAAAMMDD
 ```
 
-Com `temperature: 0`, a recuperação deve repetir as métricas de qualidade; só os tempos variam.
+Com `temperature: 0` e o mesmo ambiente do modelo, a recuperação deve repetir as métricas de
+qualidade; só os tempos variam.
