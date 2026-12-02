@@ -159,7 +159,7 @@ container com GPU:
 | Pasta em `results/` | Conteúdo |
 | --- | --- |
 | `g3_oficial_embedding_20261202/` | Recuperação com Embedding, 120/120 consultas válidas |
-| `g3_geracao_amostra_20261202/` | Amostra `full` de 24 respostas; 7 notas manuais mantidas, 17 pendentes |
+| `g3_geracao_amostra_20261202/` | Amostra `full` de 24 respostas revisadas; 7 notas mantidas da coleta anterior e 17 de uma primeira passada com apoio de IA |
 | `g3_geracao_amostra_20261201/` | Amostra `full` anterior, com Ollama nativo, revisada à mão nas 24 respostas |
 
 Os envelopes e os manifestos estão em `data/results/g3/<run_id>/`, ignorado pelo Git.
@@ -177,7 +177,7 @@ copie o `revisao_humana.csv` para a pasta nova antes de avaliar.
 | Gabarito fechado antes da coleta | Registrado em commit anterior ao da primeira execução | Corpus, gabarito, coletor e resultados entraram no mesmo commit; o fechamento prévio é declarado, mas o histórico não o comprova. O hash do gabarito está nos manifestos |
 | Recuperadores | Uma bateria com Embedding e outra com BM25 | `[DECIDIDO]` em 02/12/2026: só Embedding. O BM25 é um módulo separado (G5); comparar recuperadores está fora do escopo da Decomposição. Uma bateria com BM25 chegou a rodar do commit `44e6532` e foi retirada do experimento |
 | Ambiente do modelo | Mesmo Ollama em todas as coletas | A coleta de 1º/12 usou o Ollama nativo e a de 2/12, o container `ollama/ollama:0.40.19`. A cobertura não mudou; o texto livre da `referencia` e as respostas finais mudaram |
-| Revisão humana da geração | Todas as respostas da amostra revisadas | A amostra de 1º/12 está revisada. Na de 2/12, 17 das 24 respostas mudaram de texto e estão **pendentes** em `results/g3_geracao_amostra_20261202/revisao_humana.csv` |
+| Revisão humana da geração | Todas as respostas da amostra revisadas | A amostra de 1º/12 está revisada à mão. Na de 2/12, 17 das 24 respostas mudaram de texto; as 24 estão revisadas em `results/g3_geracao_amostra_20261202/revisao_humana.csv`, mas as 17 novas vêm de uma primeira passada com apoio de IA, pela rubrica da `analise.md`, e valem uma releitura do grupo antes de serem tratadas como revisão humana independente |
 | Pilotos e coletas repetidas | — | Só a bateria oficial e as amostras `full` ficam versionadas; pilotos e coletas substituídas foram removidos de `results/` |
 
 Para repetir a bateria, use um commit publicado e a árvore limpa:
