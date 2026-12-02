@@ -14,8 +14,9 @@ O desenho do experimento segue o [guia de análise do G3](../../docs/g3-guia-ana
 - `perguntas_gabarito.yaml`: 30 perguntas, sendo 5 literais, 5 semânticas, 16 compostas e
   4 sem resposta. Duas das sem resposta são próximas ao tema e duas estão fora do domínio.
 - `validar_corpus.py`: confere a segmentação real do ingestor e os rótulos do gabarito.
-- `configs/`: quatro braços com somente Embedding ativo; as opções são iguais, exceto
-  a configuração da decomposição.
+- `configs/`: quatro braços com somente Embedding ativo; `configs/bm25/` repete os quatro
+  com somente BM25. Dentro de cada bateria as opções são iguais, exceto a configuração da
+  decomposição.
 
 Cada `partes` agrupa os trechos que sustentam **um fato pedido**. `relevantes` reúne todos os
 trechos desses grupos. O rótulo `arquivo:posição` usa posição inicial zero. `deve_conter`
@@ -79,9 +80,11 @@ acima.
 SHA-256 final do `perguntas_gabarito.yaml` (quebras de linha normalizadas para LF):
 `3182862ae414d2922b21ad88c8cfbe141d02ed291b0e6bc80f130160363a2e28`.
 
-## Configurações da primeira bateria
+## Configurações das baterias
 
-As quatro configurações usam `llama3.2:3b`, `embeddinggemma:300m`, temperatura zero,
+Há uma bateria por recuperador: Embedding em `configs/` e BM25 em `configs/bm25/`, com os
+mesmos nomes de arquivo. Só o recuperador ativo muda entre as duas; deixar os dois ligados
+misturaria os efeitos. As quatro configurações de cada bateria usam `llama3.2:3b`, `embeddinggemma:300m`, temperatura zero,
 `top_k: 5`, `candidate_k: 12` e até três subperguntas; nenhuma outra técnica está ativa.
 
 | YAML | Decomposição | Perguntas simples |
@@ -98,8 +101,9 @@ compará-los ainda mostra se o switch muda o comportamento observado.
 `G3_DATABASE_URL` permite selecionar um banco exclusivo. Na ausência da variável, os YAMLs
 apontam para `rag_g3` em `127.0.0.1:55432` com as credenciais didáticas do projeto. Antes da
 ingestão e das consultas, confirme que o valor efetivo aponta para o banco dedicado ao corpus G3.
-Os quatro YAMLs também devem usar a mesma URL e o mesmo modelo de embeddings, pois essa
-identidade é verificada pela busca vetorial.
+Os YAMLs também devem usar a mesma URL e o mesmo modelo de embeddings da ingestão, pois essa
+identidade é verificada pela busca vetorial. O BM25 lê os mesmos trechos do banco e não chama
+o modelo de embeddings.
 
 ## Coleta e avaliação
 
@@ -125,10 +129,13 @@ avaliar fidelidade e citações manualmente. Para um piloto, rode IDs específic
 .\.venv\Scripts\python.exe -m rag_lab.cli --config experiments/g3/configs/baseline.yaml doctor
 .\.venv\Scripts\python.exe -m rag_lab.cli --config experiments/g3/configs/baseline.yaml ingest experiments/g3/corpus
 .\.venv\Scripts\python.exe experiments/g3/rodar.py --ids C01 L01 N01
+.\.venv\Scripts\python.exe experiments/g3/rodar.py --retriever bm25 --ids C01 L01 N01
 ```
 
 Quando o piloto estiver correto, execute `rodar.py` sem `--ids` para as 30 perguntas nas quatro
-configurações. São 120 consultas por repetição. Se uma execução parar, passe `--run-id` com o
+configurações, uma vez com `--retriever embedding` (padrão) e outra com `--retriever bm25`.
+São 120 consultas por repetição e recuperador; o manifesto registra o recuperador em
+`retriever`. Se uma execução parar, passe `--run-id` com o
 identificador anterior e `--resume`; os hashes e o plano devem ser iguais. O coletor não apaga
 resultados existentes.
 

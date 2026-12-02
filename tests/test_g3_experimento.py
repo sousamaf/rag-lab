@@ -3,8 +3,10 @@
 import csv
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from rag_lab.config import load_settings
@@ -18,6 +20,8 @@ def import_script(name: str):
     path = ROOT / "experiments" / "g3" / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"g3_{name}", path)
     module = importlib.util.module_from_spec(spec)
+    # O dataclass do coletor procura o próprio módulo em sys.modules.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
@@ -112,6 +116,21 @@ def test_retrieval_mode_skips_only_final_generation() -> None:
         "embed_texts": 2,
         "generation_skipped": 1,
     }
+
+
+def test_each_battery_uses_a_single_retriever() -> None:
+    for retriever in rodar.RETRIEVERS:
+        config_paths = rodar.build_default_configs(retriever)
+        settings_by_arm = {path.stem: load_settings(path) for path in config_paths}
+        assert list(settings_by_arm) == list(rodar.ARMS)
+        assert rodar.check_arms(settings_by_arm) == retriever
+
+    mixed_arms = {
+        "baseline": load_settings(ROOT / "experiments/g3/configs/baseline.yaml"),
+        "decomposicao": load_settings(ROOT / "experiments/g3/configs/bm25/decomposicao.yaml"),
+    }
+    with pytest.raises(ValueError):
+        rodar.check_arms(mixed_arms)
 
 
 def test_trace_checks_real_bypass_and_execution() -> None:

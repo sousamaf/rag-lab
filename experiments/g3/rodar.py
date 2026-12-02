@@ -8,6 +8,7 @@ import os
 import platform
 import subprocess
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -29,10 +30,8 @@ from rag_lab.storage import PostgresStore
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 ROOT = Path(__file__).resolve().parent
-DEFAULT_CONFIGS = [
-    ROOT / "configs" / f"{name}.yaml"
-    for name in ("baseline", "referencia", "estruturada", "decomposicao")
-]
+ARMS = ("baseline", "referencia", "estruturada", "decomposicao")
+RETRIEVERS = ("embedding", "bm25")
 # O prompt de geração vem de pipeline.py; o prefixo identifica a chamada que a recuperação omite.
 GENERATION_PROMPT = "Você é um assistente didático."
 SKIPPED_ANSWER = "[Geração final omitida na avaliação de recuperação]"
@@ -140,16 +139,32 @@ def select_questions(gold_path: Path, question_ids: list[str] | None) -> list[di
     return questions
 
 
-def check_arms(settings_by_arm: dict[str, Settings]) -> None:
-    """Os braços só diferem na Decomposição; Embedding é o único recuperador."""
+@dataclass
+class BatteryPlan:
+    questions: list[dict]
+    settings_by_arm: dict[str, Settings]
+    retriever: str
+
+
+def build_default_configs(retriever: str) -> list[Path]:
+    # Os YAMLs de Embedding ficam na raiz de configs/ para manter os hashes da primeira bateria.
+    config_dir = ROOT / "configs" if retriever == "embedding" else ROOT / "configs" / retriever
+    return [config_dir / f"{arm}.yaml" for arm in ARMS]
+
+
+def check_arms(settings_by_arm: dict[str, Settings]) -> str:
+    """Os braços só diferem na Decomposição e usam um único recuperador; devolve qual é."""
     common_settings = []
     for arm, settings in settings_by_arm.items():
-        retrievers = [
-            name for name in ("tfidf", "bm25", "embedding") if settings.modules[name].enabled
+        enabled_retrievers = [
+            name for name in ("tfidf", *RETRIEVERS) if settings.modules[name].enabled
         ]
         has_other_module = any(settings.modules[name].enabled for name in OTHER_MODULES)
-        if retrievers != ["embedding"] or has_other_module:
-            raise ValueError(f"{arm}: a bateria G3 exige somente Embedding e Decomposição")
+        has_single_retriever = len(enabled_retrievers) == 1 and enabled_retrievers[0] in RETRIEVERS
+        if not has_single_retriever or has_other_module:
+            raise ValueError(
+                f"{arm}: a bateria G3 exige Decomposição e um único recuperador (Embedding ou BM25)"
+            )
 
         comparable = settings.model_dump(mode="json")
         comparable["modules"]["decomposicao"] = None
@@ -159,15 +174,21 @@ def check_arms(settings_by_arm: dict[str, Settings]) -> None:
         if comparable != common_settings[0]:
             raise ValueError("Os YAMLs devem diferir apenas nas opções da Decomposição")
 
+    first_settings = next(iter(settings_by_arm.values()))
+    for retriever in RETRIEVERS:
+        if first_settings.modules[retriever].enabled:
+            return retriever
+    raise ValueError("Nenhum recuperador ativo")
 
-def build_plan(args: argparse.Namespace) -> tuple[list[dict], dict[str, Settings]]:
+
+def build_plan(args: argparse.Namespace) -> BatteryPlan:
     questions = select_questions(args.gabarito, args.ids)
     settings_by_arm = {path.stem: load_settings(path) for path in args.configs}
     if len(settings_by_arm) != len(args.configs):
         raise ValueError("Cada configuração precisa de um nome de arquivo distinto")
 
-    check_arms(settings_by_arm)
-    return questions, settings_by_arm
+    retriever = check_arms(settings_by_arm)
+    return BatteryPlan(questions, settings_by_arm, retriever)
 
 
 def verify_database_corpus(store: PostgresStore, corpus_dir: Path, max_chars: int) -> None:
@@ -220,12 +241,12 @@ def describe_model(base_url: str, model: str, *, is_dry_run: bool) -> dict[str, 
 
 
 def build_manifest(
-    run_id: str, signature: dict, settings_by_arm: dict[str, Settings], *, is_dry_run: bool
+    run_id: str, signature: dict, plan: BatteryPlan, *, is_dry_run: bool
 ) -> dict[str, Any]:
-    first_settings = next(iter(settings_by_arm.values()))
+    first_settings = next(iter(plan.settings_by_arm.values()))
     database = urlsplit(first_settings.database_url)
     configs = {}
-    for arm, settings in settings_by_arm.items():
+    for arm, settings in plan.settings_by_arm.items():
         configs[arm] = {
             "decomposicao": settings.modules["decomposicao"].model_dump(),
             "top_k": settings.pipeline.top_k,
@@ -238,6 +259,7 @@ def build_manifest(
         "run_id": run_id,
         "created_utc": datetime.now(UTC).isoformat(),
         "signature": signature,
+        "retriever": plan.retriever,
         "git": get_git_state(),
         "environment": {
             "python": platform.python_version(),
@@ -315,23 +337,19 @@ def run_question(
 
 
 def run_arms(
-    args: argparse.Namespace,
-    run_id: str,
-    run_dir: Path,
-    questions: list[dict],
-    settings_by_arm: dict[str, Settings],
+    args: argparse.Namespace, run_id: str, run_dir: Path, plan: BatteryPlan
 ) -> Exception | None:
-    first_settings = next(iter(settings_by_arm.values()))
+    first_settings = next(iter(plan.settings_by_arm.values()))
     store = PostgresStore(first_settings.database_url)
     verify_database_corpus(store, args.corpus_dir, first_settings.pipeline.max_sentence_chars)
 
-    for arm, settings in settings_by_arm.items():
+    for arm, settings in plan.settings_by_arm.items():
         providers = InstrumentedProviders(Providers(settings), mode=args.mode)
         pipeline = Pipeline(Services(settings, store, providers))
         arm_dir = run_dir / arm
         arm_dir.mkdir(exist_ok=True)
         for rep in range(1, args.reps + 1):
-            for question in questions:
+            for question in plan.questions:
                 path = arm_dir / f"{question['id']}__rep{rep}.json"
                 if args.resume and is_finished(path, question["id"]):
                     continue
@@ -369,14 +387,15 @@ def collect(args: argparse.Namespace) -> dict[str, Any]:
     if args.reps < 1:
         raise ValueError("--reps deve ser maior que zero")
 
-    questions, settings_by_arm = build_plan(args)
-    run_id = args.run_id or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + f"_{args.mode}"
+    plan = build_plan(args)
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    run_id = args.run_id or f"{timestamp}_{plan.retriever}_{args.mode}"
     if Path(run_id).name != run_id or run_id in {".", ".."}:
         raise ValueError("--run-id deve ser um nome simples, sem diretórios")
 
     run_dir = args.out_dir / run_id
     manifest_path = run_dir / "manifest.json"
-    signature = build_signature(args, questions)
+    signature = build_signature(args, plan.questions)
     if run_dir.exists():
         if not args.resume or not manifest_path.exists():
             raise ValueError(f"Diretório de execução existente: {run_dir}; use --resume")
@@ -385,14 +404,14 @@ def collect(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError("--resume exige os mesmos arquivos, perguntas, modo e repetições")
     else:
         run_dir.mkdir(parents=True)
-        manifest = build_manifest(run_id, signature, settings_by_arm, is_dry_run=args.dry_run)
+        manifest = build_manifest(run_id, signature, plan, is_dry_run=args.dry_run)
         write_json(manifest_path, manifest)
-        write_redacted_configs(run_dir, settings_by_arm)
+        write_redacted_configs(run_dir, plan.settings_by_arm)
     if args.dry_run:
         return manifest
 
-    infrastructure_error = run_arms(args, run_id, run_dir, questions, settings_by_arm)
-    planned = len(settings_by_arm) * len(questions) * args.reps
+    infrastructure_error = run_arms(args, run_id, run_dir, plan)
+    planned = len(plan.settings_by_arm) * len(plan.questions) * args.reps
     manifest["summary"] = summarize_records(run_dir, planned)
     write_json(manifest_path, manifest)
     if infrastructure_error:
@@ -406,7 +425,13 @@ def collect(args: argparse.Namespace) -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Coletor da comparação controlada G3")
-    parser.add_argument("--configs", type=Path, nargs="+", default=DEFAULT_CONFIGS)
+    parser.add_argument(
+        "--retriever",
+        choices=RETRIEVERS,
+        default="embedding",
+        help="Escolhe os YAMLs padrão da bateria; ignorado quando --configs é informado",
+    )
+    parser.add_argument("--configs", type=Path, nargs="+")
     parser.add_argument("--gabarito", type=Path, default=ROOT / "perguntas_gabarito.yaml")
     parser.add_argument("--corpus-dir", type=Path, default=ROOT / "corpus")
     parser.add_argument("--out-dir", type=Path, default=REPOSITORY / "data" / "results" / "g3")
@@ -417,6 +442,8 @@ def main() -> int:
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="Valida o plano sem acessar banco")
     args = parser.parse_args()
+    if not args.configs:
+        args.configs = build_default_configs(args.retriever)
     try:
         manifest = collect(args)
     except Exception as error:
