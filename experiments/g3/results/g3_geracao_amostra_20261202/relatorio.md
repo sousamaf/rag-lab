@@ -44,4 +44,4 @@ Total: 0.
 
 ## Revisão humana
 
-Fidelidade revisada em 7/24 respostas no arquivo `revisao_humana.csv`. Confira também as citações e observações por pergunta.
+Fidelidade revisada em 24/24 respostas no arquivo `revisao_humana.csv`. Confira também as citações e observações por pergunta.
