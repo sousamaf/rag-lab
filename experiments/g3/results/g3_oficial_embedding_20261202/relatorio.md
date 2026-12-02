@@ -1,6 +1,6 @@
 # Avaliação G3 — Decomposição
 
-Modo: `retrieval`. Recuperador: `embedding`. A qualidade principal considera os trechos do `evidence` no top-k.
+Modo: `retrieval`. A qualidade principal considera os trechos do `evidence` no top-k.
 Uma parte só está coberta quando **todos** os trechos nela anotados aparecem; isso inclui os dois trechos da primeira parte de C13.
 Falhas contam como cobertura zero nas perguntas respondíveis e aparecem em coluna própria. Perguntas sem resposta não entram nas médias de cobertura ou recall.
 

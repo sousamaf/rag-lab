@@ -14,9 +14,8 @@ O desenho do experimento segue o [guia de análise do G3](../../docs/g3-guia-ana
 - `perguntas_gabarito.yaml`: 30 perguntas, sendo 5 literais, 5 semânticas, 16 compostas e
   4 sem resposta. Duas das sem resposta são próximas ao tema e duas estão fora do domínio.
 - `validar_corpus.py`: confere a segmentação real do ingestor e os rótulos do gabarito.
-- `configs/`: quatro braços com somente Embedding ativo; `configs/bm25/` repete os quatro
-  com somente BM25. Dentro de cada bateria as opções são iguais, exceto a configuração da
-  decomposição.
+- `configs/`: quatro braços com somente Embedding ativo; as opções são iguais, exceto
+  a configuração da decomposição.
 
 Cada `partes` agrupa os trechos que sustentam **um fato pedido**. `relevantes` reúne todos os
 trechos desses grupos. O rótulo `arquivo:posição` usa posição inicial zero. `deve_conter`
@@ -80,11 +79,9 @@ acima.
 SHA-256 final do `perguntas_gabarito.yaml` (quebras de linha normalizadas para LF):
 `3182862ae414d2922b21ad88c8cfbe141d02ed291b0e6bc80f130160363a2e28`.
 
-## Configurações das baterias
+## Configurações da bateria
 
-Há uma bateria por recuperador: Embedding em `configs/` e BM25 em `configs/bm25/`, com os
-mesmos nomes de arquivo. Só o recuperador ativo muda entre as duas; deixar os dois ligados
-misturaria os efeitos. As quatro configurações de cada bateria usam `llama3.2:3b`, `embeddinggemma:300m`, temperatura zero,
+As quatro configurações usam `llama3.2:3b`, `embeddinggemma:300m`, temperatura zero,
 `top_k: 5`, `candidate_k: 12` e até três subperguntas; nenhuma outra técnica está ativa.
 
 | YAML | Decomposição | Perguntas simples |
@@ -101,9 +98,8 @@ compará-los ainda mostra se o switch muda o comportamento observado.
 `G3_DATABASE_URL` permite selecionar um banco exclusivo. Na ausência da variável, os YAMLs
 apontam para `rag_g3` em `127.0.0.1:55432` com as credenciais didáticas do projeto. Antes da
 ingestão e das consultas, confirme que o valor efetivo aponta para o banco dedicado ao corpus G3.
-Os YAMLs também devem usar a mesma URL e o mesmo modelo de embeddings da ingestão, pois essa
-identidade é verificada pela busca vetorial. O BM25 lê os mesmos trechos do banco e não chama
-o modelo de embeddings.
+Os quatro YAMLs também devem usar a mesma URL e o mesmo modelo de embeddings, pois essa
+identidade é verificada pela busca vetorial.
 
 ## Coleta e avaliação
 
@@ -129,13 +125,10 @@ avaliar fidelidade e citações manualmente. Para um piloto, rode IDs específic
 .\.venv\Scripts\python.exe -m rag_lab.cli --config experiments/g3/configs/baseline.yaml doctor
 .\.venv\Scripts\python.exe -m rag_lab.cli --config experiments/g3/configs/baseline.yaml ingest experiments/g3/corpus
 .\.venv\Scripts\python.exe experiments/g3/rodar.py --ids C01 L01 N01
-.\.venv\Scripts\python.exe experiments/g3/rodar.py --retriever bm25 --ids C01 L01 N01
 ```
 
 Quando o piloto estiver correto, execute `rodar.py` sem `--ids` para as 30 perguntas nas quatro
-configurações, uma vez com `--retriever embedding` (padrão) e outra com `--retriever bm25`.
-São 120 consultas por repetição e recuperador; o manifesto registra o recuperador em
-`retriever`. Se uma execução parar, passe `--run-id` com o
+configurações. São 120 consultas por repetição. Se uma execução parar, passe `--run-id` com o
 identificador anterior e `--resume`; os hashes e o plano devem ser iguais. O coletor não apaga
 resultados existentes.
 
@@ -158,7 +151,7 @@ usam diretamente PostgreSQL e Ollama; não precisam da API em execução.
 
 ## Resultados
 
-A análise e a interpretação estão em [analise.md](analise.md). As baterias oficiais rodaram em
+A análise e a interpretação estão em [analise.md](analise.md). A bateria oficial rodou em
 2 de dezembro de 2026 a partir do commit `44e6532`, com a árvore limpa, no banco `rag_g3_lumen`
 (`G3_DATABASE_URL=postgresql://rag:rag@127.0.0.1:5432/rag_g3_lumen`) e no Ollama 0.40.19 em
 container com GPU:
@@ -166,7 +159,6 @@ container com GPU:
 | Pasta em `results/` | Conteúdo |
 | --- | --- |
 | `g3_oficial_embedding_20261202/` | Recuperação com Embedding, 120/120 consultas válidas |
-| `g3_oficial_bm25_20261202/` | Recuperação com BM25, 120/120 consultas válidas |
 | `g3_geracao_amostra_20261202/` | Amostra `full` de 24 respostas; 7 notas manuais mantidas, 17 pendentes |
 | `g3_geracao_amostra_20261201/` | Amostra `full` anterior, com Ollama nativo, revisada à mão nas 24 respostas |
 
@@ -181,22 +173,20 @@ copie o `revisao_humana.csv` para a pasta nova antes de avaliar.
 
 | Item | Previsto | Feito |
 | --- | --- | --- |
-| Commit da bateria oficial | Rodar de um commit limpo que esteja no histórico | A primeira bateria (1º/12) registrava `90b1a88`, reescrito antes do push. Ela foi substituída pelas baterias de 2/12, do commit publicado `44e6532`, com a mesma cobertura em todas as perguntas |
+| Commit da bateria oficial | Rodar de um commit limpo que esteja no histórico | A primeira bateria (1º/12) registrava `90b1a88`, reescrito antes do push. Ela foi substituída pela bateria de 2/12, do commit publicado `44e6532`, com a mesma cobertura em todas as perguntas |
 | Gabarito fechado antes da coleta | Registrado em commit anterior ao da primeira execução | Corpus, gabarito, coletor e resultados entraram no mesmo commit; o fechamento prévio é declarado, mas o histórico não o comprova. O hash do gabarito está nos manifestos |
-| Recuperadores | Uma bateria com Embedding e outra com BM25 | Feito em 2/12 (`configs/bm25/`, `--retriever bm25`) |
+| Recuperadores | Uma bateria com Embedding e outra com BM25 | `[DECIDIDO]` em 02/12/2026: só Embedding. O BM25 é um módulo separado (G5); comparar recuperadores está fora do escopo da Decomposição. Uma bateria com BM25 chegou a rodar do commit `44e6532` e foi retirada do experimento |
 | Ambiente do modelo | Mesmo Ollama em todas as coletas | A coleta de 1º/12 usou o Ollama nativo e a de 2/12, o container `ollama/ollama:0.40.19`. A cobertura não mudou; o texto livre da `referencia` e as respostas finais mudaram |
 | Revisão humana da geração | Todas as respostas da amostra revisadas | A amostra de 1º/12 está revisada. Na de 2/12, 17 das 24 respostas mudaram de texto e estão **pendentes** em `results/g3_geracao_amostra_20261202/revisao_humana.csv` |
-| Pilotos e coletas repetidas | — | Só as baterias oficiais e as amostras `full` ficam versionadas; pilotos e coletas substituídas foram removidos de `results/` |
+| Pilotos e coletas repetidas | — | Só a bateria oficial e as amostras `full` ficam versionadas; pilotos e coletas substituídas foram removidos de `results/` |
 
-Para repetir as baterias, use um commit publicado e a árvore limpa:
+Para repetir a bateria, use um commit publicado e a árvore limpa:
 
 ```powershell
 git status --porcelain   # precisa sair vazio
 .\.venv\Scripts\python.exe experiments/g3/validar_corpus.py
-.\.venv\Scripts\python.exe experiments/g3/rodar.py --retriever embedding --run-id g3_oficial_embedding_AAAAMMDD
-.\.venv\Scripts\python.exe experiments/g3/rodar.py --retriever bm25 --run-id g3_oficial_bm25_AAAAMMDD
+.\.venv\Scripts\python.exe experiments/g3/rodar.py --run-id g3_oficial_embedding_AAAAMMDD
 .\.venv\Scripts\python.exe experiments/g3/avaliar.py --run-dir data/results/g3/g3_oficial_embedding_AAAAMMDD
-.\.venv\Scripts\python.exe experiments/g3/avaliar.py --run-dir data/results/g3/g3_oficial_bm25_AAAAMMDD
 ```
 
 Com `temperature: 0` e o mesmo ambiente do modelo, a recuperação deve repetir as métricas de

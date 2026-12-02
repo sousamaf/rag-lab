@@ -243,15 +243,13 @@ def build_report(
     comparisons: list[dict[str, Any]],
     records: list[dict[str, Any]],
     mode: str,
-    retriever: str,
     reviewed_count: int = 0,
     review_total: int = 0,
 ) -> str:
     lines = [
         "# Avaliação G3 — Decomposição",
         "",
-        f"Modo: `{mode}`. Recuperador: `{retriever}`. A qualidade principal considera os "
-        "trechos do `evidence` no top-k.",
+        f"Modo: `{mode}`. A qualidade principal considera os trechos do `evidence` no top-k.",
         "Uma parte só está coberta quando **todos** os trechos nela anotados aparecem; "
         "isso inclui os dois trechos da primeira parte de C13.",
         "Falhas contam como cobertura zero nas perguntas respondíveis e aparecem em coluna "
@@ -397,14 +395,7 @@ def evaluate(run_dir: Path, gold_path: Path, out_dir: Path) -> dict[str, Any]:
         review_total = len(review_rows)
 
     markdown = build_report(
-        summary,
-        comparisons,
-        records,
-        signature["mode"],
-        # A primeira bateria, anterior ao BM25, não gravava o recuperador no manifesto.
-        manifest.get("retriever", "embedding"),
-        reviewed_count,
-        review_total,
+        summary, comparisons, records, signature["mode"], reviewed_count, review_total
     )
     if planned and len(records) != planned:
         warning = f"> Bateria parcial: {len(records)} de {planned} registros planejados.\n\n"

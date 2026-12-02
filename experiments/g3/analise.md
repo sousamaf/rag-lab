@@ -6,11 +6,11 @@ Em RAG, o sistema recupera trechos de uma base documental e usa esses trechos pa
 
 O corpus fictício da Universidade Lúmen tem 12 documentos e 127 trechos. O gabarito foi fechado antes da primeira consulta: 30 perguntas (5 literais, 5 semânticas, 16 compostas e 4 sem resposta), SHA-256 `3182862ae414d2922b21ad88c8cfbe141d02ed291b0e6bc80f130160363a2e28`. Nas compostas, cada parte corresponde a um fato anotado. A cobertura de uma parte exige que todos os trechos anotados para ela apareçam no `top_k`; em C13, por exemplo, a regra de cancelamento e a data da primeira aula são necessárias juntas.
 
-Foram comparados quatro braços: `baseline` (módulo desligado), `referencia` (texto livre), `estruturada` (JSON validado) e `decomposicao` (JSON validado com `skip_simple`). Houve uma bateria por recuperador, Embedding e BM25, com só esse recuperador ativo e os demais parâmetros iguais: `top_k=5`, `candidate_k=12`, limite de três subperguntas, temperatura zero, `embeddinggemma:300m` e `llama3.2:3b`. O corpus foi carregado no banco dedicado `rag_g3_lumen`. Cada bateria fez uma repetição por pergunta e braço, totalizando **240 consultas sem falhas**.
+Foram comparados quatro braços: `baseline` (módulo desligado), `referencia` (texto livre), `estruturada` (JSON validado) e `decomposicao` (JSON validado com `skip_simple`). O recuperador Embedding foi o mesmo em todos os braços, com `top_k=5`, `candidate_k=12`, limite de três subperguntas, temperatura zero, `embeddinggemma:300m` e `llama3.2:3b`. O corpus foi carregado no banco dedicado `rag_g3_lumen`. A coleta oficial fez uma repetição por pergunta e braço, totalizando **120 consultas sem falhas**.
 
-As baterias de 2 de dezembro de 2026 rodaram a partir do commit `44e6532fc973020b9d08dace9cb1f13cf9a9a43b`, publicado em `feat/g3-decomposicao`, com `git.dirty=false` no manifesto, Ollama 0.40.19 em container com GPU e digest `a80c4f17acd5` do `llama3.2:3b`. Os manifestos e os envelopes brutos estão em `data/results/g3/g3_oficial_embedding_20261202/` e `data/results/g3/g3_oficial_bm25_20261202/`, só na máquina de quem coletou. As tabelas estão em `results/`, com os mesmos nomes. A bateria de Embedding de 1º de dezembro, feita com o Ollama nativo, teve a mesma cobertura em todas as 120 consultas; só o MRR do braço `referencia`, que depende do texto livre gerado pelo LLM, e os tempos mudaram.
+A bateria de 2 de dezembro de 2026 rodou a partir do commit `44e6532fc973020b9d08dace9cb1f13cf9a9a43b`, publicado em `feat/g3-decomposicao`, com `git.dirty=false` no manifesto, Ollama 0.40.19 em container com GPU e digest `a80c4f17acd5` do `llama3.2:3b`. O manifesto e os envelopes brutos estão em `data/results/g3/g3_oficial_embedding_20261202/`, só na máquina de quem coletou. As tabelas estão em `results/g3_oficial_embedding_20261202/`. A bateria de Embedding de 1º de dezembro, feita com o Ollama nativo, teve a mesma cobertura em todas as 120 consultas; só o MRR do braço `referencia`, que depende do texto livre gerado pelo LLM, e os tempos mudaram.
 
-## Resultado principal: recuperação com Embedding
+## Resultado principal: recuperação
 
 | Braço | Cobertura média das partes, 16 compostas | Todas as partes, 16 compostas | MRR, 16 compostas | Mediana por consulta, 16 compostas | Chats extras médios | Textos enviados ao embedding, média |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -26,21 +26,6 @@ Na C07, que pedia a carga mínima do estágio e a duração máxima do intercâm
 Nas 10 perguntas literais e semânticas, todos os braços tiveram cobertura completa. O modo `structured` classificou somente 8/16 compostas como compostas, deixando C01, C02, C04, C05, C07, C08, C13 e C14 sem subperguntas. Entre as quatro compostas não cobertas pelo baseline, apenas C03 gerou subperguntas no modo adaptativo, sem ganho de cobertura. `estruturada` e `decomposicao` produziram os mesmos resultados de recuperação nesta bateria: para as perguntas julgadas simples, o próprio prompt estruturado retornou lista vazia, mesmo sem `skip_simple`.
 
 A estratégia `referencia` acrescentou três consultas em todas as 30 perguntas, inclusive nas 14 que não eram compostas. Em 29/30 apareceu uma linha introdutória entre as consultas, como “Aqui estão as subperguntas pesquisáveis:”. Isso explica parte do custo e mostra a fragilidade do formato livre. A estratégia estruturada evitou essas linhas, mas ainda chamou o LLM para classificar **todas** as perguntas. Nas quatro sem resposta, todos os braços retornaram cinco trechos; isso, por si só, não significa que a base contenha a resposta. O score do primeiro trecho não deve ser tratado como probabilidade de resposta correta.
-
-## Recuperação com BM25
-
-| Braço | Cobertura média das partes, 16 compostas | Todas as partes, 16 compostas | MRR, 16 compostas | Mediana por consulta, 16 compostas | Chats extras médios |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| baseline | 0,7500 | 9/16 | 0,7292 | 21,88 ms | 0 |
-| referencia | 0,7500 | 9/16 | 0,7208 | 2.758,20 ms | 1 |
-| estruturada | 0,7500 | 9/16 | 0,7292 | 945,35 ms | 1 |
-| decomposicao | 0,7500 | 9/16 | 0,7292 | 920,22 ms | 1 |
-
-O BM25 é mais fraco que o Embedding neste corpus: o baseline deixa 7 das 16 compostas incompletas (C01, C02, C05, C07, C08, C12 e C13; na C07, nenhuma parte) e cobre só 3 das 5 semânticas. Há mais espaço para a decomposição agir, mas **os braços estruturados não mudaram nenhuma pergunta**. A classificação do LLM é a mesma da bateria de Embedding, porque não depende do recuperador: das 7 compostas incompletas, só a C12 foi julgada composta, e suas duas subperguntas não trouxeram a parte que faltava.
-
-A `referencia`, que decompõe todas as perguntas, mudou duas compostas em sentidos opostos. Na C02, as subperguntas trouxeram a taxa de 40 créditos (`02_trancamento_retorno.md:1`) e completaram a pergunta. Na C15, a subpergunta sobre penalidades da biblioteca, somada à linha introdutória do LLM tratada como consulta, colocou `07_mobilidade.md:4` em 1º lugar e empurrou para fora o prazo do cartão de transporte (`10_transporte.md:2`). A média ficou igual. Nas semânticas, a `referencia` completou a S02 (de 0,6 para 0,8 de cobertura média), mas a S01 continuou sem o trecho relevante em todos os braços.
-
-O custo por pergunta é o mesmo da bateria de Embedding, uma chamada ao LLM, mas pesa mais em termos relativos: a mediana nas compostas passa de 22 ms para 920 ms no modo adaptativo. O BM25 não chama o modelo de embeddings em nenhum braço.
 
 ## Amostra exploratória: respostas completas
 
@@ -61,10 +46,10 @@ A amostra foi repetida em 2 de dezembro a partir do commit `44e6532`, no Ollama 
 
 ## Interpretação e limites
 
-Com este corpus, `top_k=5` e esses modelos, **não há evidência de ganho de cobertura pelo G3**, nem com Embedding nem com BM25. Há melhora de posição de trechos relevantes, acompanhada de uma chamada adicional ao LLM e maior latência. A classificação incorreta de perguntas compostas e a fusão por melhor score dos candidatos ajudam a explicar a falta de ganho; a bateria não isola causalmente o peso de cada mecanismo. A geração mostrou falhas mesmo com evidência correta, portanto a cobertura de recuperação não deve ser apresentada como qualidade da resposta final.
+Com este corpus, `top_k=5` e esses modelos, **não há evidência de ganho de cobertura pelo G3**. Há melhora de posição de trechos relevantes, acompanhada de uma chamada adicional ao LLM e maior latência. A classificação incorreta de perguntas compostas e a fusão por melhor score dos candidatos ajudam a explicar a falta de ganho; a bateria não isola causalmente o peso de cada mecanismo. A geração mostrou falhas mesmo com evidência correta, portanto a cobertura de recuperação não deve ser apresentada como qualidade da resposta final.
 
-As baterias de recuperação foram feitas a partir de um commit limpo e publicado e possuem manifesto reproduzível. Ainda há **uma única repetição** por braço, e os tempos dependem da carga local. Trocar o Ollama nativo pelo container mudou o texto livre da `referencia` e as respostas finais, mas não a cobertura. A amostra `full` permanece exploratória porque foi escolhida depois de ver os resultados de recuperação. Mudanças de `top_k`, corpus ou prompt devem ser identificadas como experimentos novos, com o gabarito já fechado.
+A bateria de recuperação foi feita a partir de um commit limpo e publicado e possui manifesto reproduzível. Ainda há **uma única repetição** por braço, e os tempos dependem da carga local. Trocar o Ollama nativo pelo container mudou o texto livre da `referencia` e as respostas finais, mas não a cobertura. A amostra `full` permanece exploratória porque foi escolhida depois de ver os resultados de recuperação. Mudanças de `top_k`, corpus ou prompt devem ser identificadas como experimentos novos, com o gabarito já fechado.
 
 ## Conclusão
 
-Para a configuração testada, a recomendação é manter a decomposição desligada por padrão. Com o corpus da Universidade Lúmen e `top_k=5`, os quatro braços recuperaram todas as partes de **12 das 16 perguntas compostas com Embedding** e de **9 das 16 com BM25**. A decomposição melhorou a posição de alguns trechos relevantes no Embedding e manteve a cobertura nos dois recuperadores. Nas perguntas compostas, o modo adaptativo exigiu uma chamada adicional ao modelo de linguagem por consulta e elevou o tempo mediano de recuperação de **46 ms para 973 ms** no Embedding e de **22 ms para 920 ms** no BM25. Diante desse custo, o ganho de posição não justificou a ativação para o objetivo medido de cobrir todas as partes.
+Para a configuração testada, a recomendação é manter a decomposição desligada por padrão. Com o corpus da Universidade Lúmen e `top_k=5`, os quatro braços recuperaram todas as partes de **12 das 16 perguntas compostas**. A decomposição melhorou a posição de alguns trechos relevantes e manteve a cobertura. Nas perguntas compostas, o modo adaptativo exigiu uma chamada adicional ao modelo de linguagem por consulta e elevou o tempo mediano de recuperação de **46 ms para 973 ms**. Diante desse custo, o ganho de posição não justificou a ativação para o objetivo medido de cobrir todas as partes.
