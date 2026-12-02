@@ -414,9 +414,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Avaliador da comparação controlada G3")
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--gabarito", type=Path, default=ROOT / "perguntas_gabarito.yaml")
-    parser.add_argument("--out-dir", type=Path)
+    parser.add_argument(
+        "--out-dir", type=Path, help="Padrão: a própria pasta da execução (--run-dir)"
+    )
     args = parser.parse_args()
-    out_dir = args.out_dir or ROOT / "results" / args.run_dir.name
+    out_dir = args.out_dir or args.run_dir
     try:
         result = evaluate(args.run_dir, args.gabarito, out_dir)
     except Exception as error:

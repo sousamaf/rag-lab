@@ -140,7 +140,8 @@ $runDir = "data/results/g3/COLE_O_RUN_ID_AQUI"
 ```
 
 O avaliador cria `por_pergunta.csv`, `resumo.csv`, `comparacoes.csv` e `relatorio.md` em
-`experiments/g3/results/<run_id>/`. Uma parte é coberta somente quando **todos** os trechos
+`data/results/g3/<run_id>/`, ao lado dos envelopes da execução (use `--out-dir` para
+gravar em outro lugar). Uma parte é coberta somente quando **todos** os trechos
 anotados nela aparecem no top-k; essa regra evita contar C13 como correta quando falta a data
 da primeira aula. Falhas são contadas à parte e recebem cobertura zero nas perguntas
 respondíveis. Para uma bateria `full`, o avaliador também cria `revisao_humana.csv` com campos
@@ -156,13 +157,17 @@ A análise e a interpretação estão em [analise.md](analise.md). A bateria ofi
 (`G3_DATABASE_URL=postgresql://rag:rag@127.0.0.1:5432/rag_g3_lumen`) e no Ollama 0.40.19 em
 container com GPU:
 
-| Pasta em `results/` | Conteúdo |
+| Pasta em `data/results/g3/` | Conteúdo |
 | --- | --- |
 | `g3_oficial_embedding_20261202/` | Recuperação com Embedding, 120/120 consultas válidas |
 | `g3_geracao_amostra_20261202/` | Amostra `full` de 24 respostas revisadas; 7 notas mantidas da coleta anterior e 17 de uma primeira passada com apoio de IA |
 | `g3_geracao_amostra_20261201/` | Amostra `full` anterior, com Ollama nativo, revisada à mão nas 24 respostas |
 
-Os envelopes e os manifestos estão em `data/results/g3/<run_id>/`, ignorado pelo Git.
+Cada pasta tem o manifesto, os envelopes por pergunta e as tabelas do avaliador
+(`por_pergunta.csv`, `resumo.csv`, `comparacoes.csv`, `relatorio.md` e, nas amostras `full`,
+`revisao_humana.csv`). **`data/results/` é ignorado pelo Git**: essas tabelas e as notas da
+revisão manual não vão para o repositório e ficam só na máquina de quem coletou. Os números
+principais estão em [analise.md](analise.md).
 
 Ao reexecutar `avaliar.py` para uma bateria `full`, as notas humanas existentes são preservadas
 somente quando a resposta e as fontes daquela linha continuam iguais. Se elas mudarem, a linha
@@ -178,7 +183,7 @@ copie o `revisao_humana.csv` para a pasta nova antes de avaliar.
 | Recuperadores | Uma bateria com Embedding e outra com BM25 | `[DECIDIDO]` em 02/12/2026: só Embedding. O BM25 é um módulo separado (G5); comparar recuperadores está fora do escopo da Decomposição. Uma bateria com BM25 chegou a rodar do commit `44e6532` e foi retirada do experimento |
 | Ambiente do modelo | Mesmo Ollama em todas as coletas | A coleta de 1º/12 usou o Ollama nativo e a de 2/12, o container `ollama/ollama:0.40.19`. A cobertura não mudou; o texto livre da `referencia` e as respostas finais mudaram |
 | Revisão humana da geração | Todas as respostas da amostra revisadas | A amostra de 1º/12 está revisada à mão. Na de 2/12, 17 das 24 respostas mudaram de texto; as 24 estão revisadas em `results/g3_geracao_amostra_20261202/revisao_humana.csv`, mas as 17 novas vêm de uma primeira passada com apoio de IA, pela rubrica da `analise.md`, e valem uma releitura do grupo antes de serem tratadas como revisão humana independente |
-| Pilotos e coletas repetidas | — | Só a bateria oficial e as amostras `full` ficam versionadas; pilotos e coletas substituídas foram removidos de `results/` |
+| Pilotos e coletas repetidas | — | As tabelas e a revisão manual ficam em `data/results/g3/`, fora do Git; pilotos e coletas substituídas foram apagados |
 
 Para repetir a bateria, use um commit publicado e a árvore limpa:
 
