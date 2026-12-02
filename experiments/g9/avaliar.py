@@ -1,0 +1,162 @@
+"""G9 · Sentence Window: métrica original e métrica modificada sobre os envelopes salvos.
+
+Uso, na raiz do repositório, depois de experiments/g9/rodar.sh:
+    uv run python experiments/g9/avaliar.py
+
+Métrica original: recall@k por trecho.
+    Fração dos trechos relevantes do gabarito que estão entre as evidências enviadas
+    ao LLM (campo "text" de cada evidência citada). Todos os trechos pesam igual.
+
+Métrica modificada: cobertura ponderada do contexto.
+    Mede o que o LLM recebeu de fato (campo "context_text", com as vizinhas) e dá
+    peso 2 aos trechos essenciais e peso 1 aos complementares:
+        soma dos pesos dos trechos presentes no contexto / soma de todos os pesos.
+
+Também registra o tamanho do contexto, as sentenças repetidas e o tempo do módulo.
+Perguntas sem resposta na base ficam fora das médias: não há trecho a recuperar.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+from collections import Counter
+from pathlib import Path
+from statistics import mean
+
+import yaml
+
+from rag_lab.ingestion import split_document
+
+ROOT = Path(__file__).resolve().parents[2]
+GABARITO = ROOT / "experiments/g9/perguntas_gabarito.yaml"
+CORPUS = ROOT / "experiments/g9/corpus"
+RESULTS = ROOT / "data/results/g9"
+CONFIGS = ["g9-referencia", "g9-mesclagem"]
+PESO = {True: 2, False: 1}
+
+
+def corpus_sentences() -> list[str]:
+    """Todas as sentenças do corpus, cortadas como na ingestão."""
+    return [
+        chunk.text
+        for path in sorted(CORPUS.glob("*.md"))
+        for chunk in split_document(path.name, path.read_text(encoding="utf-8"), 1000)
+    ]
+
+
+def in_evidence(trecho: dict, evidence: list[dict], field: str) -> bool:
+    """O trecho do gabarito aparece no campo indicado de alguma evidência da mesma fonte?"""
+    return any(
+        item["source"] == trecho["fonte"] and trecho["trecho"] in (item.get(field) or "")
+        for item in evidence
+    )
+
+
+def recall_at_k(trechos: list[dict], evidence: list[dict]) -> float:
+    return sum(in_evidence(t, evidence, "text") for t in trechos) / len(trechos)
+
+
+def weighted_context_coverage(trechos: list[dict], evidence: list[dict]) -> float:
+    total = sum(PESO[t["essencial"]] for t in trechos)
+    found = sum(PESO[t["essencial"]] for t in trechos if in_evidence(t, evidence, "context_text"))
+    return found / total
+
+
+def repeated_sentences(context: str, sentences: list[str]) -> int:
+    """Quantas vezes, além da primeira, alguma sentença do corpus aparece no contexto."""
+    counts = Counter({s: context.count(s) for s in sentences})
+    return sum(max(0, n - 1) for n in counts.values())
+
+
+def module_ms(envelope: dict) -> float:
+    return next(t["duration_ms"] for t in envelope["trace"] if t["module"] == "sentence")
+
+
+def evaluate() -> list[dict]:
+    gabarito = yaml.safe_load(GABARITO.read_text(encoding="utf-8"))["perguntas"]
+    sentences = corpus_sentences()
+    rows = []
+    for config in CONFIGS:
+        for question in gabarito:
+            for path in sorted((RESULTS / config).glob(f"{question['id']}-r*.json")):
+                envelope = json.loads(path.read_text(encoding="utf-8"))
+                evidence = envelope["evidence"]  # apenas as evidências enviadas ao LLM
+                trechos = question["trechos_relevantes"]
+                rows.append(
+                    {
+                        "config": config,
+                        "id": question["id"],
+                        "perfil": question["perfil"],
+                        "rodada": path.stem.rsplit("-r", 1)[1],
+                        "posicoes": " ".join(
+                            f"{e['source'][:2]}:{e['position']}" for e in evidence
+                        ),
+                        "recall_at_k": round(recall_at_k(trechos, evidence), 3)
+                        if trechos
+                        else None,
+                        "cobertura_ponderada": round(
+                            weighted_context_coverage(trechos, evidence), 3
+                        )
+                        if trechos
+                        else None,
+                        "contexto_chars": len(envelope["context"]),
+                        "sentencas_repetidas": repeated_sentences(envelope["context"], sentences),
+                        "sentence_ms": module_ms(envelope),
+                        "mescladas": sum(
+                            len(v)
+                            for v in envelope["attributes"]
+                            .get("sentence_window", {})
+                            .get("merged", {})
+                            .values()
+                        ),
+                        "resposta": envelope["answer"],
+                    }
+                )
+    return rows
+
+
+def summary(rows: list[dict]) -> str:
+    lines = [
+        "| Configuração | recall@k (original) | Cobertura ponderada (modificada) "
+        "| Contexto (caracteres) | Sentenças repetidas | Tempo do módulo (ms) |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for config in CONFIGS:
+        mine = [r for r in rows if r["config"] == config]
+        answerable = [r for r in mine if r["recall_at_k"] is not None]
+        if not mine:
+            continue
+        lines.append(
+            f"| {config} "
+            f"| {mean(r['recall_at_k'] for r in answerable):.3f} "
+            f"| {mean(r['cobertura_ponderada'] for r in answerable):.3f} "
+            f"| {mean(r['contexto_chars'] for r in mine):.0f} "
+            f"| {mean(r['sentencas_repetidas'] for r in mine):.1f} "
+            f"| {mean(r['sentence_ms'] for r in mine):.1f} |"
+        )
+    return "\n".join(lines)
+
+
+def main() -> None:
+    rows = evaluate()
+    if not rows:
+        raise SystemExit(f"Nenhum resultado em {RESULTS}. Rode experiments/g9/rodar.sh antes.")
+    with (RESULTS / "metricas.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(summary(rows))
+    print("\nPor pergunta (rodada 1):")
+    for r in rows:
+        if r["rodada"] == "1":
+            print(
+                f"{r['config']:14} {r['id']} recall={r['recall_at_k']} "
+                f"cobertura={r['cobertura_ponderada']} repetidas={r['sentencas_repetidas']} "
+                f"mescladas={r['mescladas']} [{r['posicoes']}]"
+            )
+    print(f"\nDetalhes, com as respostas: {RESULTS / 'metricas.csv'}")
+
+
+if __name__ == "__main__":
+    main()

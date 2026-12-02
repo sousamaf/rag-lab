@@ -39,3 +39,6 @@ modules:
   reranking: {enabled: false}
   sentence: {enabled: false}
   compressao: {enabled: false}
+
+sentence:
+  merge_overlaps: false

@@ -83,6 +83,9 @@ class HybridConfig(StrictModel):
     weights: dict[RetrieverName, Weight] = Field(default_factory=dict)
 
 
+class SentenceConfig(StrictModel):
+    merge_overlaps: StrictBool = False
+
 class Settings(StrictModel):
     database_url: str = Field(min_length=1, repr=False)
     llm: LLMConfig
@@ -91,6 +94,7 @@ class Settings(StrictModel):
     modules: dict[str, Switch]
     tagging_method: TaggingMethod = "llm"
     hybrid: HybridConfig = Field(default_factory=HybridConfig)
+    sentence: SentenceConfig = Field(default_factory=SentenceConfig)
 
     @model_validator(mode="after")
     def validate_pipeline(self) -> Settings:

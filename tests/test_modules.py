@@ -83,6 +83,8 @@ def test_sentence_window_metrics_count_overlap_only_in_same_document(services):
         "original_chars": sum(len(item["text"]) for item in payload["evidence"]),
         "window_chars": sum(len(item["context_text"]) for item in payload["evidence"]),
         "overlapping_pairs": 1,
+        "merge_overlaps": False,
+        "merged": {},
     }
     assert metrics["window_chars"] > metrics["original_chars"]
 
@@ -114,3 +116,26 @@ def test_bm25_single_document_still_finds_term(services):
     payload = Envelope(question="RAG", queries=["RAG"]).model_dump()
     result = BM25().run(payload, services)
     assert result["retrieval"]["bm25"][0]["score"] > 0
+
+
+
+def test_sentence_window_merge_sends_each_sentence_once(services):
+    services.settings.sentence.merge_overlaps = True
+    evidence = run_window(services, [0, 1], radius=1)
+    assert [item["id"] for item in evidence] == ["a"]
+    for chunk in services.store.chunks[:2]:
+        assert evidence[0]["context_text"].count(chunk.text) == 1
+
+
+def test_sentence_window_merge_keeps_documents_apart(services):
+    services.settings.sentence.merge_overlaps = True
+    payload = window_payload(services, [0, 2, 1], radius=1)
+    assert [item["id"] for item in payload["evidence"]] == ["a", "c"]
+    assert "Embeddings" not in payload["evidence"][0]["context_text"]
+    assert payload["attributes"]["sentence_window"]["merged"] == {"a": ["b"]}
+
+
+def test_sentence_window_empty_window_fails_visibly(services):
+    services.store.window = lambda document_id, position, radius: ""
+    with pytest.raises(RuntimeError, match="sem texto"):
+        run_window(services, [0], radius=1)

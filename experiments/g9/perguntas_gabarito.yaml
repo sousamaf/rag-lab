@@ -1,0 +1,188 @@
+# Gabarito do G9 (Sentence Window): Amanda Ribeiro, Allany Miguel e João Pedro Oliveira
+# Corpus autoral e fictício "Rede de Bibliotecas Comunitárias Ipê" (experiments/g9/corpus).
+# Rascunho escrito com auxílio de IA ANTES de qualquer execução do sistema.
+# O grupo deve revisar cada pergunta e trecho e trocar status_revisao para "revisado".
+#
+# Os trechos são citados pelo TEXTO, não pela posição: a posição muda se a segmentação mudar.
+# essencial: true  -> sem esta frase, a resposta fica incompleta ou errada.
+# essencial: false -> frase que ajuda a entender (contexto, antecedente de um pronome).
+
+meta:
+  grupo: G9
+  missao: sentence
+  corpus_dir: experiments/g9/corpus
+  total_documentos: 5
+  total_perguntas: 9
+  perfis:
+    literal: 3
+    semantica: 2
+    composta: 2
+    sem_resposta: 2
+  desenho: >
+    Varias respostas dependem de uma frase vizinha da que tem as palavras da pergunta
+    (pronomes como "Ele", "Esse intervalo", "Em vez disso"). E o caso em que a janela
+    deveria ajudar. Os documentos 01, 02 e 04 tambem repetem temas (prazo, renovacao,
+    emprestimo) para servir de distratores entre si.
+
+perguntas:
+  - id: L01
+    perfil: literal
+    pergunta: "Quantas vezes o empréstimo de um livro impresso pode ser renovado e quantos dias cada renovação acrescenta?"
+    responder: true
+    trechos_relevantes:
+      - fonte: 01_emprestimos.md
+        trecho: "Ele pode ser renovado duas vezes pelo aplicativo, desde que nenhum outro leitor tenha reservado o mesmo título."
+        essencial: true
+      - fonte: 01_emprestimos.md
+        trecho: "Cada renovação acrescenta mais sete dias ao prazo."
+        essencial: true
+      - fonte: 01_emprestimos.md
+        trecho: "O prazo padrão de empréstimo é de 14 dias corridos."
+        essencial: false
+    fatos_esperados:
+      - "Até duas renovações, pelo aplicativo, se o título não estiver reservado"
+      - "Cada renovação acrescenta sete dias"
+    observacao: "A frase das renovações começa com 'Ele', que se refere ao prazo da frase anterior. Distrator: livros digitais não renovam (04)."
+    status_revisao: pendente
+
+  - id: L02
+    perfil: literal
+    pergunta: "Por quanto tempo vale o cadastro de leitor e como ele pode ser reativado?"
+    responder: true
+    trechos_relevantes:
+      - fonte: 02_cadastro.md
+        trecho: "O cadastro vale por dois anos."
+        essencial: true
+      - fonte: 02_cadastro.md
+        trecho: "Para reativá-lo, basta atualizar o comprovante de endereço no balcão de atendimento."
+        essencial: true
+      - fonte: 02_cadastro.md
+        trecho: "Depois disso, ele é desativado automaticamente."
+        essencial: false
+    fatos_esperados:
+      - "O cadastro vale por dois anos"
+      - "Reativação: atualizar o comprovante de endereço no balcão"
+    observacao: "As duas frases essenciais estão a duas posições de distância; com raio 1, a frase do meio liga as duas."
+    status_revisao: pendente
+
+  - id: L03
+    perfil: literal
+    pergunta: "Por que a carteirinha só libera empréstimos depois de 24 horas?"
+    responder: true
+    trechos_relevantes:
+      - fonte: 02_cadastro.md
+        trecho: "Esse intervalo existe para que a equipe confira os dados no sistema municipal."
+        essencial: true
+      - fonte: 02_cadastro.md
+        trecho: "A carteirinha é entregue na hora, mas só libera empréstimos depois de 24 horas."
+        essencial: false
+    fatos_esperados:
+      - "Para a equipe conferir os dados no sistema municipal"
+    observacao: "Caso típico de Sentence Window: as palavras da pergunta estão na frase anterior; a resposta está na seguinte, que começa com 'Esse intervalo'."
+    status_revisao: pendente
+
+  - id: S01
+    perfil: semantica
+    pergunta: "O que acontece se eu entregar um livro depois da data combinada?"
+    responder: true
+    trechos_relevantes:
+      - fonte: 01_emprestimos.md
+        trecho: "Em vez disso, a conta fica suspensa por três dias para cada dia de atraso."
+        essencial: true
+      - fonte: 01_emprestimos.md
+        trecho: "Quem devolve um livro com atraso não paga multa em dinheiro."
+        essencial: true
+      - fonte: 01_emprestimos.md
+        trecho: "Durante a suspensão, o leitor continua podendo frequentar as salas de leitura."
+        essencial: false
+      - fonte: 01_emprestimos.md
+        trecho: "Esse limite cai para dois livros quando o leitor tem alguma devolução em atraso."
+        essencial: false
+    fatos_esperados:
+      - "Não há multa em dinheiro"
+      - "A conta fica suspensa por três dias para cada dia de atraso"
+    observacao: "A pergunta não usa 'atraso' nem 'suspensa'. A frase da suspensão começa com 'Em vez disso' e depende da anterior."
+    status_revisao: pendente
+
+  - id: S02
+    perfil: semantica
+    pergunta: "Posso ficar mais tempo com um e-book depois que o prazo acaba?"
+    responder: true
+    trechos_relevantes:
+      - fonte: 04_acervo_digital.md
+        trecho: "A plataforma não permite renovar livros digitais."
+        essencial: true
+      - fonte: 04_acervo_digital.md
+        trecho: "O leitor precisa entrar novamente na fila do título se quiser continuar a leitura."
+        essencial: true
+      - fonte: 04_acervo_digital.md
+        trecho: "Ao final do prazo, o arquivo é bloqueado automaticamente no aparelho, sem necessidade de devolução."
+        essencial: false
+    fatos_esperados:
+      - "Não: livros digitais não podem ser renovados"
+      - "Para continuar, é preciso entrar de novo na fila do título"
+    observacao: "'E-book' não aparece no corpus. Distrator forte: renovação de livros impressos (01)."
+    status_revisao: pendente
+
+  - id: C01
+    perfil: composta
+    pergunta: "Quantos livros impressos e quantos livros digitais um leitor pode ter emprestados ao mesmo tempo?"
+    responder: true
+    trechos_relevantes:
+      - fonte: 01_emprestimos.md
+        trecho: "Cada leitor pode retirar até quatro livros ao mesmo tempo."
+        essencial: true
+      - fonte: 04_acervo_digital.md
+        trecho: "Cada leitor pode ter três livros digitais emprestados ao mesmo tempo."
+        essencial: true
+      - fonte: 01_emprestimos.md
+        trecho: "Esse limite cai para dois livros quando o leitor tem alguma devolução em atraso."
+        essencial: false
+    fatos_esperados:
+      - "Até quatro livros impressos (dois se houver devolução em atraso)"
+      - "Até três livros digitais"
+    observacao: "Respostas em dois documentos diferentes. A janela não pode misturar frases de documentos diferentes."
+    status_revisao: pendente
+
+  - id: C02
+    perfil: composta
+    pergunta: "Quanto tempo dura uma reserva de sala de estudo e por quanto tempo um leitor pode usar um computador do laboratório?"
+    responder: true
+    trechos_relevantes:
+      - fonte: 03_espacos.md
+        trecho: "Cada reserva dura duas horas."
+        essencial: true
+      - fonte: 03_espacos.md
+        trecho: "Cada leitor pode usar um computador por até uma hora seguida."
+        essencial: true
+      - fonte: 03_espacos.md
+        trecho: "Depois disso, ele precisa ceder o lugar se houver fila."
+        essencial: false
+      - fonte: 03_espacos.md
+        trecho: "Se o grupo não chegar em até 15 minutos, a sala é liberada para quem estiver esperando."
+        essencial: false
+    fatos_esperados:
+      - "Reserva de sala: duas horas"
+      - "Computador: até uma hora seguida (cede o lugar se houver fila)"
+    observacao: "Frases curtas e vizinhas no mesmo documento: as janelas tendem a se sobrepor."
+    status_revisao: pendente
+
+  - id: N01
+    perfil: sem_resposta
+    pergunta: "Qual é o horário de funcionamento da unidade central aos domingos?"
+    responder: false
+    trechos_relevantes: []
+    fatos_esperados:
+      - "O sistema deve dizer que a base não tem essa informação"
+    observacao: "Distratores: 'unidade central' (03, 05) e 'sábados pela manhã' (05)."
+    status_revisao: pendente
+
+  - id: N02
+    perfil: sem_resposta
+    pergunta: "Quanto custa a multa por perder um livro da biblioteca?"
+    responder: false
+    trechos_relevantes: []
+    fatos_esperados:
+      - "O sistema deve dizer que a base não informa o que acontece quando um livro é perdido"
+    observacao: "Distrator: 'não paga multa em dinheiro' (01) fala de atraso, não de perda. Uma janela maior pode induzir o modelo a responder errado."
+    status_revisao: pendente

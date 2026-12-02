@@ -28,18 +28,55 @@ def window_metrics(evidence: list[dict], radius: int, top_k: int) -> dict:
         "overlapping_pairs": count_overlapping_windows(sent, radius),
     }
 
+def plan_windows(evidence: list[dict], radius: int, merge: bool) -> list[dict]:
+    """Decide o intervalo de sentenças de cada evidência; mescla janelas sobrepostas.
+
+    Percorre na ordem do ranking: a evidência mais bem colocada vira host e absorve
+    as seguintes do mesmo documento cujas janelas cruzam a dela.
+    """
+    plans = []
+    for item in evidence:
+        start = max(0, item["position"] - radius)
+        end = item["position"] + radius
+        host = None
+        for plan in plans:
+            same_document = plan["item"]["document_id"] == item["document_id"]
+            overlaps = start <= plan["end"] and end >= plan["start"]
+            if merge and same_document and overlaps:
+                host = plan
+                break
+        if host:
+            host["start"] = min(host["start"], start)
+            host["end"] = max(host["end"], end)
+            host["absorbed"].append(item["id"])
+        else:
+            plans.append({"item": item, "start": start, "end": end, "absorbed": []})
+    return plans
 
 class SentenceWindow:
     def run(self, payload: dict, services: Services) -> dict:
         pipeline = services.settings.pipeline
         radius = pipeline.sentence_radius
-        for item in payload["evidence"]:
-            item["context_text"] = services.store.window(
-                item["document_id"],
-                item["position"],
-                radius,
-            )
-        payload["attributes"]["sentence_window"] = window_metrics(
-            payload["evidence"], radius, pipeline.top_k
-        )
+        merge = services.settings.sentence.merge_overlaps
+        plans = plan_windows(payload["evidence"], radius, merge)
+        for plan in plans:
+            item = plan["item"]
+            if plan["absorbed"]:
+                texts = [
+                    services.store.window(item["document_id"], position, 0)
+                    for position in range(plan["start"], plan["end"] + 1)
+                ]
+                text = " ".join(t for t in texts if t)
+            else:
+                text = services.store.window(item["document_id"], item["position"], radius)
+            if not text:
+                raise RuntimeError(
+                    f"Sentence Window sem texto para {item['source']} (trecho {item['position']})."
+                )
+            item["context_text"] = text
+        payload["evidence"] = [plan["item"] for plan in plans]
+        metrics = window_metrics(payload["evidence"], radius, pipeline.top_k)
+        metrics["merge_overlaps"] = merge
+        metrics["merged"] = {p["item"]["id"]: p["absorbed"] for p in plans if p["absorbed"]}
+        payload["attributes"]["sentence_window"] = metrics
         return payload
