@@ -597,6 +597,9 @@ def test_rodar_resume_skips_already_completed_envelopes(services, tmp_path):
     assert m1["summary"]["completed_runs"] == 2
     assert m1["summary"]["executed_runs"] == 2
     assert m1["summary"]["resumed_runs"] == 0
+    run_path = run_out / "run_resume_test"
+    for path in (run_path / "manifest.json", run_path / "envelopes/L02__rep1.json"):
+        path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8-sig")
 
     # 2ª execução com --resume e 3 perguntas (L02, S02, N01): pula L02 e S02 e executa só N01
     args_2 = rodar.build_parser().parse_args(
@@ -753,3 +756,84 @@ def test_avaliar_reads_utf8_bom_json_and_rodar_rrf_k_override(services, tmp_path
     assert len(records) == 1
     assert records[0]["question_id"] == "L02"
     assert records[0]["envelope"]["attributes"]["hybrid"]["params"]["rrf_k"] == 15
+
+
+def _g7_collect_args(tmp_path, run_id, *options):
+    return rodar.build_parser().parse_args(
+        [
+            "--config",
+            str(REPO_ROOT / "experiments/g7/configs/e2_rrf_k60_bm25_emb.yaml"),
+            "--gabarito",
+            str(REPO_ROOT / "experiments/g7/perguntas_gabarito.yaml"),
+            "--corpus-dir",
+            str(REPO_ROOT / "experiments/g7/corpus"),
+            "--out-dir",
+            str(tmp_path),
+            "--run-id",
+            run_id,
+            "--ids",
+            "L02",
+            *options,
+        ]
+    )
+
+
+def test_resume_rejects_rrf_k_change_before_writing(services, tmp_path):
+    args = _g7_collect_args(tmp_path, "same_run", "--rrf-k", "1")
+    rodar.run_collection(args, services_override=services)
+    manifest_path = tmp_path / "same_run/manifest.json"
+    manifest_path.write_text(manifest_path.read_text(encoding="utf-8"), encoding="utf-8-sig")
+    envelope_path = tmp_path / "same_run/envelopes/L02__rep1.json"
+    original_files = {p: p.read_bytes() for p in (manifest_path, envelope_path)}
+
+    args = _g7_collect_args(tmp_path, "same_run", "--rrf-k", "120", "--resume")
+    with pytest.raises(ValueError, match="rrf_k incompatível"):
+        rodar.run_collection(args, services_override=services)
+
+    assert {p: p.read_bytes() for p in original_files} == original_files
+
+
+def test_resume_recollects_envelope_with_wrong_rrf_k(services, tmp_path):
+    args = _g7_collect_args(tmp_path, "same_run", "--rrf-k", "120")
+    rodar.run_collection(args, services_override=services)
+    path = tmp_path / "same_run/envelopes/L02__rep1.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    params = record["envelope"]["attributes"]["hybrid"]["params"]
+    params["rrf_k"] = 1
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+    args = _g7_collect_args(tmp_path, "same_run", "--rrf-k", "120", "--resume")
+    manifest = rodar.run_collection(args, services_override=services)
+
+    assert manifest["summary"]["executed_runs"] == 1
+    assert manifest["summary"]["resumed_runs"] == 0
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["envelope"]["attributes"]["hybrid"]["params"]["rrf_k"] == 120
+
+
+def test_avaliar_groups_rrf_k_overrides_from_the_same_yaml_separately(services, tmp_path):
+    for rrf_k in (1, 120):
+        args = _g7_collect_args(tmp_path, f"k{rrf_k}", "--rrf-k", str(rrf_k))
+        rodar.run_collection(args, services_override=services)
+
+    # Coletas anteriores à mudança só registravam o override no manifesto.
+    old_envelope = tmp_path / "k1/envelopes/L02__rep1.json"
+    record = json.loads(old_envelope.read_text(encoding="utf-8"))
+    del record["rrf_k_override"]
+    old_envelope.write_text(json.dumps(record), encoding="utf-8")
+
+    questions = rodar.load_gabarito(args.gabarito)["perguntas"]
+    records = avaliar.load_run_records(tmp_path, None, {q["id"]: q for q in questions})
+    _, rows = avaliar.generate_t1_recuperacao(records)
+    totals = {
+        row["config"]: row["n_consultas"] for row in rows if row["perfil"] == "TODOS_RESPONDIVEIS"
+    }
+    assert totals == {
+        "e2_rrf_k60_bm25_emb [rrf_k=1]": 1,
+        "e2_rrf_k60_bm25_emb [rrf_k=120]": 1,
+    }
+
+    record["envelope"]["attributes"]["hybrid"]["params"]["rrf_k"] = 120
+    old_envelope.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError, match="rrf_k divergente"):
+        avaliar.load_run_records(tmp_path, None, {q["id"]: q for q in questions})

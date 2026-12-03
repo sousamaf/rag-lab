@@ -148,6 +148,10 @@ Para cumprir o controle rígido de variáveis e eliminar confusão entre modelos
 | **Bateria A — Principal (`rr_vs_rrf`)** | [`experiments/g7/results/rr_vs_rrf/`](../experiments/g7/results/rr_vs_rrf/t1_recuperacao.md) | LLM: **`llama3.2:3b`** (`3.2B Q4_K_M`, `a80c4f17acd55265...b8b72`) · Emb: **`embeddinggemma:300m`** (`85462619ee721b46...4679f1`) | `6` rodadas × `24` perguntas = **`144` consultas** (`e1_rr_bm25_emb`, `e1_rr_todos`, `e2_rrf_k1`, `k10`, `k60`, `k120`) | `total_checked: 144`, `all_matched: true` |
 | **Bateria B — Referência Pareada de LLM (`llm_ref_gemma`)** | [`experiments/g7/results/llm_ref_gemma/`](../experiments/g7/results/llm_ref_gemma/t1_recuperacao.md) | LLM: **`lfm3:1.7b-q4_K_M`** (`1.7B Q4_K_M`, `b36a103fe2f8fbe9...570b5d`) · Emb: **`embeddinggemma:300m`** (mesmo índice) | `2` rodadas × `24` perguntas = **`48` consultas** (`e1_rr_bm25_emb`, `e2_rrf_k60_bm25_emb`) | `total_checked: 48`, `all_matched: true` |
 
+Os artefatos versionados desta coleta são as tabelas T1–T6 e os resumos de replay.
+O [procedimento de reprodução](../experiments/g7/README.md#6-reprodução-das-baterias-rr-vs-rrf-e-da-comparação-de-geradores)
+documenta como gerar os manifestos e envelopes das duas baterias em uma nova execução.
+
 > **Simetria de avaliação (`avaliar.py`):** enquanto `Hit@5`, `Recall@5` e `nDCG@5` medem exatamente os 5 chunks entregues ao LLM por `build_context`, `Recall@10` e `MRR` reconstroem a lista completa pós-seleção (`select_without_fusion` em `E1`, `attributes.hybrid.ranking` em `E2`/`E4`) para não penalizar configurações sem `attributes.hybrid`.
 
 ---

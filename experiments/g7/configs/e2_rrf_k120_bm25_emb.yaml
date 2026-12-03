@@ -12,7 +12,7 @@ llm:
 embeddings:
   provider: ollama
   base_url: ${OLLAMA_BASE_URL:-http://localhost:11434}
-  model: nomic-embed-text
+  model: embeddinggemma:300m
   api_key_env: EMBEDDING_API_KEY
   dimensions: 768
   timeout: 120

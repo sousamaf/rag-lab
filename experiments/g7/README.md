@@ -52,8 +52,10 @@ Todas as configurações mantêm constantes: `top_k: 5`, `candidate_k: 12`, `max
 | `e0_embedding.yaml` | E0 (Baseline) | `embedding` | `false` | — | `false` |
 | `e1_rr_bm25_emb.yaml` | E1 (Round-Robin) | `bm25`, `embedding` | `false` | `select_without_fusion` | `false` |
 | `e1_rr_todos.yaml` | E1 (Round-Robin + Mestre Replay) | `tfidf`, `bm25`, `embedding` | `false` | `select_without_fusion` | `false` |
+| `e2_rrf_k1_bm25_emb.yaml` | E2 (RRF com `k=1`) | `bm25`, `embedding` | `true` | `rrf` (`rrf_k: 1`) | `false` |
 | `e2_rrf_k10_bm25_emb.yaml` | E2 (Limiar `rrf_k=10`) | `bm25`, `embedding` | `true` | `rrf` (`rrf_k: 10`) | `false` |
 | `e2_rrf_k60_bm25_emb.yaml` | E2 (Padrão `rrf_k=60`) | `bm25`, `embedding` | `true` | `rrf` (`rrf_k: 60`) | `false` |
+| `e2_rrf_k120_bm25_emb.yaml` | E2 (RRF com `k=120`) | `bm25`, `embedding` | `true` | `rrf` (`rrf_k: 120`) | `false` |
 | `e2_rrf_k60_todos.yaml` | E2 (Padrão 3 recuperadores) | `tfidf`, `bm25`, `embedding` | `true` | `rrf` (`rrf_k: 60`) | `false` |
 | `e4_weighted_rrf_todos.yaml` | E4 (Estratégias Avançadas) | `tfidf`, `bm25`, `embedding` | `true` | `weighted_rrf` (`1.0, 1.0, 2.0`) | `false` |
 | `e4_convex_bm25_emb.yaml` | E4 (Estratégias Avançadas) | `bm25`, `embedding` | `true` | `convex` (`1.0, 1.0`) | `false` |
@@ -71,3 +73,53 @@ Todas as configurações mantêm constantes: `top_k: 5`, `candidate_k: 12`, `max
    ```powershell
    uv run --no-sync python -c "import hashlib, pathlib; p = pathlib.Path('experiments/g7/perguntas_gabarito.yaml'); print(hashlib.sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest())"
    ```
+
+## 6. Reprodução das baterias RR vs. RRF e da comparação de geradores
+
+A coleta usa uma ingestão dos 12 documentos com `embeddinggemma:300m` (768 dimensões) e
+`RAG_TAG_CLASSIFIER=terms`. A bateria `rr_vs_rrf` usa `llama3.2:3b` em seis rodadas
+com 24 perguntas cada. A bateria `llm_ref_gemma` usa `lfm3:1.7b-q4_K_M` em duas
+das mesmas configurações, sobre o mesmo índice.
+
+Na raiz do projeto, use Bash com `uv`, Ollama em execução com os três modelos e
+uma instância PostgreSQL com pgvector. Para criar um banco dedicado local e disparar
+a coleta em um diretório novo:
+
+```bash
+docker run --detach --rm --name rag-g7-repro \
+  --publish 127.0.0.1:5433:5432 \
+  --env POSTGRES_USER=rag --env POSTGRES_PASSWORD=rag --env POSTGRES_DB=rag_g7 \
+  pgvector/pgvector:pg16
+docker exec rag-g7-repro pg_isready -h 127.0.0.1 -U rag -d rag_g7
+export DATABASE_URL=postgresql://rag:rag@127.0.0.1:5433/rag_g7
+export OLLAMA_BASE_URL=http://127.0.0.1:11434
+bash experiments/g7/reproduzir.sh data/results/g7/reproducao
+```
+
+Execute a coleta quando `pg_isready` indicar que o banco aceita conexões. O script
+confere os digests contra os valores do relatório, ingere uma vez, executa as oito
+rodadas em sequência e verifica o replay de 144 e 48 envelopes. O diretório de
+saída contém `ingestao.json`, `manifest.json` e `envelopes/` por rodada e as tabelas
+T1–T6 em `avaliacao/`. `docker stop rag-g7-repro` libera o banco de reprodução.
+
+Para retomar uma rodada interrompida, mantenha o banco e repita seu comando
+`rodar.py` com o mesmo `--run-id`, os mesmos parâmetros e `--resume`. Exemplo
+para a quarta rodada da bateria principal:
+
+```bash
+RAG_TAG_CLASSIFIER=terms uv run --frozen python experiments/g7/rodar.py \
+  --config experiments/g7/configs/e2_rrf_k60_bm25_emb.yaml \
+  --out-dir data/results/g7/reproducao/rr_vs_rrf --run-id 04_rrf_k60_bm25_emb \
+  --llm-model llama3.2:3b --embedding-model embeddinggemma:300m --reps 1 --resume
+```
+
+O coletor compara o manifesto antes de reutilizar envelopes. Use outro `run_id`
+ao testar outro `rrf_k`. Quando `--rrf-k` é usado, as tabelas identificam o
+valor no rótulo da configuração.
+
+O [relatório G7](../../docs/g7-hybrid.md#4-protocolo-experimental-controlado) registra
+as métricas de 27/11/2026. O checkout publica as tabelas e os resumos daquela coleta.
+Os manifestos e envelopes originais precisam ser recuperados do diretório usado
+pela equipe para que a coleta histórica possa ser auditada registro por registro.
+A reprodução gera sua própria evidência com data, versão do código, ambiente,
+digests e hashes. Tempos e respostas geradas podem variar entre execuções.

@@ -665,6 +665,36 @@ def _percentile(values: list[float], p: float) -> float:
     return ordered[idx]
 
 
+def _config_label(
+    config_name: str,
+    raw: dict[str, Any],
+    manifest: dict[str, Any] | None,
+    env: dict[str, Any],
+    path: Path,
+) -> str:
+    metadata = manifest or {}
+    overrides = metadata.get("overrides") or {}
+    record_override = raw.get("rrf_k_override")
+    run_override = overrides.get("rrf_k", record_override)
+    if run_override is None and record_override is None:
+        return config_name
+
+    pipeline = (metadata.get("config_effective") or {}).get("pipeline") or {}
+    effective_k = pipeline.get("rrf_k", run_override or record_override)
+    if type(effective_k) is not int or effective_k < 1:
+        raise ValueError(f"rrf_k inválido em {path}.")
+    hybrid = (env.get("attributes") or {}).get("hybrid") or {}
+    params = hybrid.get("params") or {}
+    if any(
+        value is not None and (type(value) is not int or value != effective_k)
+        for value in (run_override, record_override, params.get("rrf_k"))
+    ):
+        raise ValueError(f"rrf_k divergente entre envelope e manifesto em {path}.")
+    if run_override is None:
+        return config_name
+    return f"{config_name} [rrf_k={effective_k}]"
+
+
 def load_run_records(
     runs_dir: Path | None,
     run_dirs: list[Path] | None,
@@ -778,6 +808,9 @@ def load_run_records(
 
             if qid not in questions_by_id:
                 continue
+            config_name = _config_label(
+                config_name, raw, manifest if isinstance(manifest, dict) else None, env, jf
+            )
             q_spec = questions_by_id[qid]
             records.append(
                 {
