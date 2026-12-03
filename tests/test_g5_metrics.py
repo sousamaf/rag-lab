@@ -126,3 +126,47 @@ def test_g5_configs_are_valid_and_only_bm25_retrieves(monkeypatch):
         enabled = {m for m, switch in settings.modules.items() if switch.enabled}
         assert enabled == {"bm25"}
         assert settings.modules["bm25"].idf == idf
+
+
+def load_weighted():
+    import sys
+
+    sys.path.insert(0, str(SCRIPT.parent))
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "g5_ponderado", SCRIPT.parent / "g5_ponderado.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.path.remove(str(SCRIPT.parent))
+
+
+def test_weighted_recall_values_essential_chunks_more():
+    weighted = load_weighted()
+    relevant, essential = ["a:0", "b:0", "c:0"], ["a:0"]
+    assert weighted.weighted_recall(["a:0"], relevant, essential) == pytest.approx(0.5)
+    assert weighted.weighted_recall(["b:0"], relevant, essential) == pytest.approx(0.25)
+    assert weighted.weighted_recall(relevant, relevant, essential) == 1.0
+    assert weighted.weighted_recall(["x:0"], relevant, essential) == 0.0
+
+
+def test_weighted_recall_matches_original_when_weights_do_not_differ():
+    weighted = load_weighted()
+    relevant, found = ["a:0", "b:0"], ["b:0", "x:0"]
+    original = g5.evaluate(top(*found), relevant)["recall_trecho"]
+    assert weighted.weighted_recall(found, relevant, ["a:0"], weight=1.0) == original
+    assert weighted.weighted_recall(found, relevant, relevant) == original
+
+
+def test_weighted_scopes_exclude_unanswerable_questions():
+    weighted = load_weighted()
+    questions = [
+        {"id": "L1", "perfil": "literal", "relevantes": ["a:0"]},
+        {"id": "L2", "perfil": "literal", "relevantes": ["a:1"]},
+        {"id": "N1", "perfil": "sem_resposta", "relevantes": []},
+    ]
+    result = weighted.scopes(questions)
+    assert [q["id"] for q in result["todas"]] == ["L1", "L2"]
+    assert [q["id"] for q in result["teste"]] == ["L2"]

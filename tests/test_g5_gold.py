@@ -45,3 +45,9 @@ def test_gold_relevant_labels_exist_in_the_versioned_corpus():
         for label in q["relevantes"]:
             source, position = label.rsplit(":", 1)
             assert (source, int(position)) in positions, f"{q['id']}: {label} não existe no corpus"
+
+
+def test_gold_essential_chunks_are_a_subset_of_the_relevant_ones():
+    for q in questions():
+        assert set(q["essenciais"]) <= set(q["relevantes"]), q["id"]
+        assert bool(q["essenciais"]) == bool(q["relevantes"]), q["id"]
