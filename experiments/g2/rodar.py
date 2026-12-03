@@ -144,9 +144,7 @@ def first_ranks(ranking: list[dict[str, Any]], snippets: list[dict[str, Any]]) -
     return covered
 
 
-def graded_ndcg(
-    covered: dict[int, int], snippets: list[dict[str, Any]], k: int
-) -> float:
+def graded_ndcg(covered: dict[int, int], snippets: list[dict[str, Any]], k: int) -> float:
     """Métrica modificada: recall@k ponderado por essencialidade e descontado pela posição.
 
     DCG = soma, para cada trecho relevante encontrado até a posição k, de
@@ -154,9 +152,7 @@ def graded_ndcg(
     O ideal coloca os trechos de maior ganho nas primeiras posições.
     """
     dcg = sum(
-        snippet_gain(snippets[i]) / math.log2(rank + 1)
-        for i, rank in covered.items()
-        if rank <= k
+        snippet_gain(snippets[i]) / math.log2(rank + 1) for i, rank in covered.items() if rank <= k
     )
     ideal_gains = sorted((snippet_gain(s) for s in snippets), reverse=True)[:k]
     idcg = sum(g / math.log2(pos + 1) for pos, g in enumerate(ideal_gains, start=1))
@@ -365,6 +361,10 @@ def per_question_means(records: list[dict], variant: str, metric: str) -> dict[s
     return {qid: statistics.fmean(v) for qid, v in by_id.items()}
 
 
+def _sign(value: float) -> int:
+    return 0 if abs(value) < 1e-9 else (1 if value > 0 else -1)
+
+
 def reading_changes(records: list[dict], base: str, other: str) -> list[dict[str, Any]]:
     """Perguntas em que a métrica original e a modificada apontam leituras diferentes."""
     rec_b = per_question_means(records, base, f"recall@{MAIN_K}")
@@ -375,8 +375,7 @@ def reading_changes(records: list[dict], base: str, other: str) -> list[dict[str
     for qid in rec_b:
         d_rec = rec_o[qid] - rec_b[qid]
         d_nd = nd_o[qid] - nd_b[qid]
-        sign = (lambda x: 0 if abs(x) < 1e-9 else (1 if x > 0 else -1))
-        if sign(d_rec) != sign(d_nd):
+        if _sign(d_rec) != _sign(d_nd):
             changes.append(
                 {"id": qid, "delta_recall@5": round(d_rec, 4), "delta_ndcg@5": round(d_nd, 4)}
             )
@@ -478,13 +477,17 @@ def markdown_tables(summary: dict[str, Any], ks: tuple[int, ...], records: list[
     lines += ["", "## T8 · Perguntas em que a métrica modificada muda a leitura", ""]
     for v in variants[1:]:
         changes = reading_changes(records, base, v)
-        lines.append(f"**{v} × {base}:** " + (
-            ", ".join(
-                f"{c['id']} (Δrecall@5 {c['delta_recall@5']:+.3f}, Δ nDCG@5 {c['delta_ndcg@5']:+.3f})"
-                for c in changes
+        lines.append(
+            f"**{v} × {base}:** "
+            + (
+                ", ".join(
+                    f"{c['id']} (Δ recall@5 {c['delta_recall@5']:+.3f}, "
+                    f"Δ nDCG@5 {c['delta_ndcg@5']:+.3f})"
+                    for c in changes
+                )
+                or "nenhuma pergunta muda de sentido; a diferença está só na magnitude."
             )
-            or "nenhuma pergunta muda de sentido; a diferença está só na magnitude."
-        ))
+        )
         lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -542,6 +545,12 @@ def ollama_digests(settings: Settings) -> dict[str, str | None]:
     except Exception:  # noqa: BLE001 - manifesto é informativo
         pass
     return found
+
+
+def repo_path(path: Path) -> str:
+    """Caminho relativo à raiz quando possível, para o manifesto não expor pastas locais."""
+    resolved = path.resolve()
+    return str(resolved.relative_to(REPO_ROOT)) if resolved.is_relative_to(REPO_ROOT) else str(path)
 
 
 def git_commit() -> str | None:
@@ -658,8 +667,8 @@ def main(argv: list[str] | None = None) -> int:
         "platform": platform.platform(),
         "processor": platform.processor(),
         "configs": {
-            "B0": str(args.b0.relative_to(REPO_ROOT)) if args.b0.is_relative_to(REPO_ROOT) else str(args.b0),
-            "H1": str(args.h1.relative_to(REPO_ROOT)) if args.h1.is_relative_to(REPO_ROOT) else str(args.h1),
+            "B0": repo_path(args.b0),
+            "H1": repo_path(args.h1),
             "B0_sha256_lf": file_sha256_lf(args.b0),
             "H1_sha256_lf": file_sha256_lf(args.h1),
         },
@@ -670,7 +679,7 @@ def main(argv: list[str] | None = None) -> int:
         "candidate_k": b0.pipeline.candidate_k,
         "ks": list(ks),
         "repeats": args.repeats,
-        "gold": str(args.gold.relative_to(REPO_ROOT)) if args.gold.is_relative_to(REPO_ROOT) else str(args.gold),
+        "gold": repo_path(args.gold),
         "gold_sha256_lf": file_sha256_lf(args.gold),
         "questions": len(questions),
         "documents": len(ingested["documents"]),
