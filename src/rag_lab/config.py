@@ -18,6 +18,7 @@ from pydantic import (
     StrictBool,
     StrictFloat,
     StrictInt,
+    StrictStr,
     field_validator,
     model_validator,
 )
@@ -101,6 +102,23 @@ class HybridConfig(StrictModel):
     weights: dict[RetrieverName, Weight] = Field(default_factory=dict)
 
 
+class EmbeddingModuleConfig(StrictModel):
+    """Opções do módulo Embedding (G6). Prefixo vazio reproduz a busca original."""
+
+    # Instrução aplicada só às perguntas (busca assimétrica). Ex. para o EmbeddingGemma:
+    # "task: search result | query: ". Não altera os vetores dos trechos já indexados.
+    query_prefix: StrictStr = Field(default="", max_length=200)
+    # Consulta dupla: vetoriza a pergunta com e sem prefixo e busca com a média normalizada
+    # dos dois vetores (equivale a ordenar pela média dos dois cossenos). Exige query_prefix.
+    dual_query: StrictBool = False
+
+    @model_validator(mode="after")
+    def validate_dual_query(self) -> EmbeddingModuleConfig:
+        if self.dual_query and not self.query_prefix:
+            raise ValueError("embedding.dual_query exige embedding.query_prefix.")
+        return self
+
+
 class Settings(StrictModel):
     database_url: str = Field(min_length=1, repr=False)
     llm: LLMConfig
@@ -109,6 +127,8 @@ class Settings(StrictModel):
     modules: dict[str, SerializeAsAny[Switch]]
     tagging_method: TaggingMethod = "llm"
     hybrid: HybridConfig = Field(default_factory=HybridConfig)
+    # Seção do módulo G6; não confundir com `embeddings`, que configura o endpoint do modelo.
+    embedding: EmbeddingModuleConfig = Field(default_factory=EmbeddingModuleConfig)
 
     @field_validator("modules", mode="before")
     @classmethod
