@@ -6,6 +6,7 @@
 | [g5_bm25.py](g5_bm25.py) | G5 (BM25): compara variantes e uma grade de `k1`, `b` e IDF com gabarito por trecho; recall por trecho e documento, MRR, latência, repetição e ablação. |
 | [g5_topk.py](g5_topk.py) | G5 (BM25): baseline × modo ativo variando `top_k` (5/7/10/12) e sensibilidade dos parâmetros do YAML. |
 | [g5_geracao.py](g5_geracao.py) | G5 (BM25): geração com o LLM do YAML para baseline e modo ativo; citações, precisão das fontes, recusas, latência e chamadas, e uma planilha para conferir as respostas. |
+| [g5_ponderado.py](g5_ponderado.py) | G5 (BM25): recall@5 original e ponderado por trechos essenciais, na baseline e no modo ativo. |
 | [g5-bm25-notas.md](g5-bm25-notas.md) | G5: corpus versionado, protocolo, resultados, casos em que piorou e decisão. Gabarito: [g5_gold.json](g5_gold.json); configs: [g5-configs/](g5-configs/). |
 
 ## Experimento 01
