@@ -97,7 +97,8 @@ grupo e verificação do trecho por correspondência exata de texto. As métrica
 contexto, não a qualidade da resposta: o LLM pode receber o trecho certo e ainda assim
 responder errado. O recall@k é igual nas três configurações por construção, então só a
 cobertura ponderada e as medidas de apoio distinguem as implementações. Sem reposição, o LLM
-recebe menos fontes que o `top_k`. Com temperatura 0 a variação é pequena, mas não é nula.
+recebe menos fontes que o `top_k`. Em bases maiores, com orçamento apertado, a mesclagem pode
+tirar a prioridade de frases absorvidas. Com temperatura 0 a variação é pequena, mas não é nula.
 
 **Conclusão.** _(Só o que os dados sustentam. Um resultado igual ou pior que o baseline também
 vale nota máxima se for bem explicado.)_
