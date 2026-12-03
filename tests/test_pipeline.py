@@ -169,7 +169,8 @@ def test_decomposicao_metrics_reach_response_and_disappear_on_bypass(services):
     assert [t["status"] for t in payload["trace"] if t["module"] == "decomposicao"] == ["executed"]
 
     services.settings = with_modules(services.settings, "embedding")
-    bypassed = Pipeline(services).run(Envelope(question="RAG"))
+    bypassed = Pipeline(services).run(Envelope.model_validate(payload))
+    assert bypassed.attributes["grupo"] == "G3"
     assert "decomposicao" not in bypassed.attributes
     assert bypassed.queries == ["RAG"]
     assert [t["status"] for t in bypassed.trace if t["module"] == "decomposicao"] == ["bypass"]
