@@ -1,0 +1,50 @@
+meta:
+  grupo: G1
+  missao: multi-query
+  corpus_dir: examples/documents
+  corpus_files:
+    - rag.txt
+  perfis:
+    literal: 1
+    semantica: 1
+    composta: 1
+    sem_resposta: 1
+  anotacao: "Trechos relevantes definidos a partir do corpus, antes das execucoes."
+
+perguntas:
+  - id: L01
+    perfil: literal
+    pergunta: "Quais duas técnicas de busca lexical são citadas no material?"
+    responder: true
+    trechos_relevantes:
+      - "TF-IDF e BM25 são técnicas de busca lexical baseadas nos termos dos documentos e da consulta."
+    fatos_esperados:
+      - "As técnicas citadas são TF-IDF e BM25."
+
+  - id: S01
+    perfil: semantica
+    pergunta: "Como localizar informações relacionadas à pergunta quando o texto usa outras palavras?"
+    responder: true
+    trechos_relevantes:
+      - "Embeddings representam textos como vetores numéricos para permitir busca por similaridade semântica."
+    fatos_esperados:
+      - "Embeddings representam textos por vetores numéricos."
+      - "A representação permite busca por similaridade semântica."
+
+  - id: C01
+    perfil: composta
+    pergunta: "Como o RAG usa os documentos para orientar uma resposta e informa de onde vieram as evidências?"
+    responder: true
+    trechos_relevantes:
+      - "Um sistema RAG prepara uma base de documentos, recupera trechos relevantes e usa esses trechos para orientar a resposta de um modelo de linguagem."
+      - "Uma resposta deve indicar as fontes usadas e reconhecer quando a base não contém evidências suficientes."
+    fatos_esperados:
+      - "O RAG recupera trechos dos documentos para orientar a resposta."
+      - "A resposta deve indicar as fontes e reconhecer evidência insuficiente."
+
+  - id: N01
+    perfil: sem_resposta
+    pergunta: "Qual é o nome e a versão exatos do modelo de linguagem usado pelo projeto?"
+    responder: false
+    trechos_relevantes: []
+    fatos_esperados: []
