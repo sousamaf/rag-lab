@@ -92,6 +92,7 @@ class Pipeline:
         # Descarta atributos de execução que o cliente pode ter reenviado.
         payload["attributes"].pop("hyde", None)
         payload["attributes"].pop("decomposicao", None)
+        payload["attributes"].pop("bm25", None)
         settings = self.services.settings
         for name in MODULE_ORDER:
             if name == "hybrid":
