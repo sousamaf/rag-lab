@@ -181,3 +181,92 @@ Mudar a ordem das evidências conta como mudança, mesmo sem alterar o conjunto.
    tokenização/stemming — fora do alcance dos parâmetros.
 4. Limites: corpus pequeno e escrito pelo grupo; latências de ~8–20 ms variam entre execuções e
    não distinguem variantes.
+
+## Recall@5 original × ponderado por trechos essenciais
+
+Script: [g5_ponderado.py](g5_ponderado.py), saída em `data/results/g5/ponderado/`.
+
+**Pergunta:** o modo ativo ([ativo.yaml](g5-configs/ativo.yaml): `classic`, `k1=0.9`, `b=0.25`,
+`min_idf=2.0`) recupera melhor que a baseline ([baseline.yaml](g5-configs/baseline.yaml): `lucene`,
+`k1=1.5`, `b=0.75`, `min_idf=0`) os trechos essenciais para responder?
+
+**Métrica original:** recall@5 por trecho, a fração dos trechos relevantes que aparece nas 5
+evidências finais. Mede cobertura. Não distingue o trecho que sustenta a resposta de um que só a
+complementa, nem considera a posição dentro das 5.
+
+**Métrica modificada:** recall@5 ponderado. Trecho essencial vale 2 e complementar vale 1:
+soma dos pesos dos relevantes recuperados / soma dos pesos dos relevantes. A média é por pergunta,
+só nas 24 com resposta. Justificativa: perder o trecho que afirma o que a resposta precisa dizer é
+pior que perder um que só reforça.
+
+**Critério de essencial** (campo `essenciais` do gabarito, a partir da pergunta e de `deve_conter`):
+é essencial o trecho sem o qual algum fato esperado perde a evidência que o afirma diretamente. Só
+duas perguntas têm complementares: S1 (`ingestao:2`, `tfidf:2`) e S4 (`ingestao:3`). Nas demais, todos os relevantes são essenciais.
+
+| perguntas | n | recall@5 baseline | recall@5 ativo | Δ | ponderado baseline | ponderado ativo | Δ |
+|---|---|---|---|---|---|---|---|
+| todas | 24 | 0.833 | 0.826 | -0.007 | 0.826 | 0.819 | -0.007 |
+| teste | 12 | 0.875 | 0.875 | 0.000 | 0.875 | 0.875 | 0.000 |
+| literal | 8 | 0.875 | 0.875 | 0.000 | 0.875 | 0.875 | 0.000 |
+| semântica | 8 | 0.833 | 0.833 | 0.000 | 0.812 | 0.812 | 0.000 |
+| composta | 8 | 0.792 | 0.771 | -0.021 | 0.792 | 0.771 | -0.021 |
+
+Variando o peso do essencial (1, 2, 3 e 5), o Δ nas 24 perguntas fica em -0.007 e o do teste em
+0.000.
+
+**A modificação mudou a leitura?** Não na comparação entre as configurações: o Δ é o mesmo. Mudou o
+nível das médias nas 24 perguntas e no perfil semântico, e a leitura de uma pergunta:
+
+- **S1** "Como evitar que textos longos sejam favorecidos na busca?": 0.67 → **0.50** nas duas.
+  Os dois complementares aparecem, mas o essencial `bm25:3` não está nem entre os 12 candidatos. A
+  métrica original sugere que a maior parte foi recuperada; a ponderada mostra que falta o trecho
+  que sustenta a resposta.
+
+**Consultas em que as configurações diferem** (todos os relevantes são essenciais, então as duas
+métricas coincidem):
+
+- **C1** "Qual a diferença entre k1 e b e por que o IDF importa?": 0.33 → 0.67. `bm25:2` sobe do 9º
+  para o 2º lugar. No `trace`, `termos_ignorados=9`: saem termos ausentes do corpus e termos comuns,
+  e `culinaria:1`, 2º na baseline, deixa o top-5.
+- **C3** "Por que trechos longos são penalizados e como o parâmetro b influencia isso?":
+  1.00 → 0.50. `chunking:2` cai do 5º (5.46) para o 8º (2.76), com `termos_ignorados=8`: o filtro
+  também descarta termos que casavam com esse trecho ("que", "e", "o" e "trechos").
+
+Isolando o `min_idf` nessas duas consultas: o modo ativo com `min_idf=0` volta a 0.33 em C1 e a
+1.00 em C3; a baseline com `min_idf=2.0` vai a 0.67 em C1 e 0.50 em C3. Nelas, a diferença vem do
+`min_idf`.
+
+**Conclusão:** não há evidência de que o modo ativo recupere melhor os trechos essenciais. O ganho em
+C1 é anulado pela perda em C3.
+
+**Limitações:** o modo ativo muda quatro opções ao mesmo tempo, então as médias comparam as duas
+configurações e não o efeito de cada opção; os essenciais foram definidos depois das primeiras execuções, e não antes de ver os
+resultados; só 2 das 24 perguntas têm trechos complementares, o que dá pouco espaço para a
+ponderação alterar as médias; o corpus é pequeno (61 trechos) e o sinal do Δ muda quando entram 8 trechos de outro documento.
+
+### Reprodução e corpus consultado
+
+```sh
+python experimentos/g5_ponderado.py
+```
+
+O script lê os trechos direto de [g5-corpus/](g5-corpus/) e os mantém em memória, na mesma ordem
+em que o banco os devolve. Não usa PostgreSQL nem ingestão. O `manifesto.json` grava a pasta, os
+documentos, a quantidade de trechos (61) e o SHA-256 dos trechos consultados (fonte, posição e
+texto).
+
+O isolamento é necessário porque o resultado depende do corpus. Lendo do banco, com os 8 trechos de
+`examples/documents` ingeridos junto dos 61 do G5, o Δ nas 24 perguntas passava de -0.007 para
++0.014 nas duas métricas (a baseline caía de 0.833 para 0.812 no recall original e de 0.826 para
+0.806 no ponderado; o modo ativo não mudava). Uma diferença desse tamanho entre as configurações
+muda de sinal com poucos trechos a mais.
+
+Os demais scripts do G5 (`g5_bm25.py`, `g5_topk.py` e `g5_geracao.py`) consultam o banco inteiro:
+rode-os em uma base dedicada, inicialmente vazia, só com `g5-corpus/` ingerido.
+
+**Gabarito reduzido (`--gold`):** recortes sem perguntas são omitidos da tabela e listados na saída
+e no manifesto (`recortes_omitidos`). Com as duas literais L1 e L2, saem `todas`, `teste` e
+`literal`; `semantica` e `composta` são omitidos. O script para antes de executar, explicando o
+problema, se não houver pergunta com trechos relevantes, se faltar campo ou `essenciais`, se
+`essenciais` não estiver contido em `relevantes` ou se um trecho citado não existir no corpus.
+
