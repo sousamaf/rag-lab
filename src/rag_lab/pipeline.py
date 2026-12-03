@@ -89,8 +89,9 @@ class Pipeline:
             answer=None,
             trace=[],
         )
-        # Nunca aceita evidência sintética de uma execução anterior enviada pelo cliente.
+        # Descarta atributos de execução que o cliente pode ter reenviado.
         payload["attributes"].pop("hyde", None)
+        payload["attributes"].pop("decomposicao", None)
         settings = self.services.settings
         for name in MODULE_ORDER:
             if name == "hybrid":
