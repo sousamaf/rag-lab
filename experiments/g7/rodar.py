@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import perf_counter
 from typing import Any
 from urllib.parse import urlsplit
@@ -262,6 +266,7 @@ def build_manifest(
     reps: int,
     llm_override: str | None = None,
     embedding_override: str | None = None,
+    rrf_k_override: int | None = None,
     dry_run: bool = False,
     uv_lock_path: Path | None = None,
     ollama_probe: bool = True,
@@ -310,9 +315,11 @@ def build_manifest(
         "config_name": config_path.stem,
         "config_sha256": file_sha256(config_path),
         "config_effective": sanitize_settings(settings),
+        "database_target_sha256": sha256(_redact_url(settings.database_url).encode()).hexdigest(),
         "overrides": {
             "llm_model": llm_override,
             "embedding_model": embedding_override,
+            "rrf_k": rrf_k_override,
         },
         "uv_lock_sha256": uv_sha,
         "gabarito_path": gabarito_path.as_posix(),
@@ -335,6 +342,116 @@ def build_manifest(
     }
 
 
+@contextmanager
+def _lock_run(run_dir: Path) -> Iterator[None]:
+    # O sistema operacional libera a trava se o processo for interrompido.
+    with (run_dir / ".collection.lock").open("a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError(f"Já existe uma coleta ativa em {run_dir}.") from exc
+        yield
+
+
+def _write_json(path: Path, data: dict[str, Any]) -> None:
+    temporary_path = None
+    try:
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False
+        ) as output:
+            temporary_path = Path(output.name)
+            json.dump(data, output, ensure_ascii=False, indent=2, allow_nan=False)
+            output.write("\n")
+        temporary_path.replace(path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
+def _check_existing_run(manifest_path: Path, manifest: dict[str, Any], *, resume: bool) -> None:
+    saved_envelopes = (manifest_path.parent / "envelopes").glob("*.json")
+    if not manifest_path.exists():
+        if next(saved_envelopes, None) is not None:
+            raise ValueError("Há envelopes sem manifesto. Use outro --run-id.")
+        return
+
+    previous = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+    if (
+        not isinstance(previous, dict)
+        or previous.get("schema") != manifest["schema"]
+        or previous.get("run_id") != manifest["run_id"]
+    ):
+        raise ValueError("Manifesto incompatível com a coleta. Use outro --run-id.")
+    if previous.get("dry_run") and next(saved_envelopes, None) is None:
+        return
+    if not resume or manifest["dry_run"] or previous.get("dry_run"):
+        raise ValueError("O --run-id já contém uma coleta. Use --resume ou outro --run-id.")
+
+    old_k = previous.get("config_effective", {}).get("pipeline", {}).get("rrf_k")
+    if old_k != manifest["config_effective"]["pipeline"]["rrf_k"]:
+        raise ValueError("rrf_k incompatível com o manifesto da coleta. Use outro --run-id.")
+
+    for field in ("config_name", "config_effective", "corpus_sha256", "gabarito_sha256"):
+        if previous.get(field) != manifest[field]:
+            raise ValueError(f"{field} incompatível com o manifesto. Use outro --run-id.")
+    old_target = previous.get("database_target_sha256")
+    if old_target and old_target != manifest["database_target_sha256"]:
+        raise ValueError("Banco incompatível com o manifesto. Use outro --run-id.")
+
+    for provider, model in manifest["ollama_models"].items():
+        digest = previous.get("ollama_models", {}).get(provider, {}).get("digest")
+        if digest and digest != model["digest"]:
+            raise ValueError(
+                f"Digest de {provider} incompatível ou indisponível. Confira o modelo no Ollama."
+            )
+
+    old_plan = previous["execution_plan"]
+    new_plan = manifest["execution_plan"]
+    if (
+        not set(old_plan["question_ids"]).issubset(new_plan["question_ids"])
+        or old_plan["reps"] > new_plan["reps"]
+    ):
+        raise ValueError("O plano de retomada deve incluir as perguntas e repetições originais.")
+
+
+def _saved_measurements(
+    path: Path, identity: dict[str, Any], question: str, settings: Settings
+) -> tuple[float, dict[str, int]] | None:
+    try:
+        record = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(record, dict) or any(
+            record.get(key) != value for key, value in identity.items()
+        ):
+            return None
+        if record.get("rrf_k_override") not in (None, settings.pipeline.rrf_k):
+            return None
+        envelope = Envelope.model_validate(record["envelope"])
+        if envelope.question != question:
+            return None
+        if settings.modules["hybrid"].enabled:
+            telemetry = envelope.attributes["hybrid"]
+            if telemetry["params"]["rrf_k"] != settings.pipeline.rrf_k:
+                return None
+
+        wall_ms = float(record["wall_time_ms"])
+        calls = {
+            key: int(record["calls"][key]) for key in ("chat_calls", "embed_calls", "embed_texts")
+        }
+        if math.isfinite(wall_ms) and wall_ms >= 0 and all(count >= 0 for count in calls.values()):
+            return wall_ms, calls
+    except (OSError, KeyError, TypeError, ValueError, OverflowError):
+        pass
+    return None
+
+
 def run_collection(
     args: argparse.Namespace,
     *,
@@ -342,6 +459,9 @@ def run_collection(
 ) -> dict[str, Any]:
     if args.reps < 1:
         raise ValueError("--reps deve ser maior ou igual a 1.")
+    rrf_k_override = getattr(args, "rrf_k", None)
+    if rrf_k_override is not None and rrf_k_override < 1:
+        raise ValueError("--rrf-k deve ser maior ou igual a 1.")
     config_path = configuration_path(args.config)
     if not config_path.exists():
         raise ValueError(f"Arquivo de configuração não encontrado: {config_path}")
@@ -351,6 +471,8 @@ def run_collection(
         settings.llm.model = args.llm_model
     if args.embedding_model:
         settings.embeddings.model = args.embedding_model
+    if rrf_k_override is not None:
+        settings.pipeline.rrf_k = rrf_k_override
 
     gabarito_data = load_gabarito(args.gabarito)
     selected_questions = filter_questions(
@@ -372,21 +494,36 @@ def run_collection(
         reps=args.reps,
         llm_override=args.llm_model,
         embedding_override=args.embedding_model,
+        rrf_k_override=rrf_k_override,
         dry_run=bool(args.dry_run),
         ollama_probe=services_override is None,
     )
 
     run_dir = Path(args.out_dir) / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
+    resume = bool(getattr(args, "resume", False))
     manifest_path = run_dir / "manifest.json"
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+    with _lock_run(run_dir):
+        _check_existing_run(manifest_path, manifest, resume=resume)
+        _write_json(manifest_path, manifest)
+        if args.dry_run:
+            return manifest
 
-    if args.dry_run:
-        return manifest
+        manifest["summary"] = _collect_envelopes(
+            run_dir, manifest, settings, selected_questions, resume, services_override
+        )
+        _write_json(manifest_path, manifest)
+    return manifest
 
+
+def _collect_envelopes(
+    run_dir: Path,
+    manifest: dict[str, Any],
+    settings: Settings,
+    selected_questions: list[dict[str, Any]],
+    resume: bool,
+    services_override: Services | None,
+) -> dict[str, Any]:
     if services_override is not None:
         base_services = services_override
         base_services.settings = settings
@@ -406,84 +543,72 @@ def run_collection(
 
     total_wall_ms = 0.0
     total_calls = {"chat_calls": 0, "embed_calls": 0, "embed_texts": 0}
-    completed = 0
     resumed = 0
     executed = 0
-    resume_enabled = bool(getattr(args, "resume", False))
 
-    for rep in range(1, args.reps + 1):
+    for rep in range(1, manifest["execution_plan"]["reps"] + 1):
         for q in selected_questions:
             qid = str(q["id"])
             perfil = str(q.get("perfil", ""))
+            question = str(q["pergunta"])
             out_file = envelopes_dir / f"{qid}__rep{rep}.json"
-
-            if resume_enabled and out_file.exists():
-                try:
-                    existing = json.loads(out_file.read_text(encoding="utf-8"))
-                    if isinstance(existing, dict) and isinstance(existing.get("envelope"), dict):
-                        Envelope.model_validate(existing["envelope"])
-                        completed += 1
-                        resumed += 1
-                        total_wall_ms = round(
-                            total_wall_ms + float(existing.get("wall_time_ms", 0.0)), 3
-                        )
-                        existing_calls = existing.get("calls") or {}
-                        for k in total_calls:
-                            total_calls[k] += int(existing_calls.get(k, 0))
-                        continue
-                except Exception:
-                    pass
-
-            instrumented.reset_counts()
-            start = perf_counter()
-            envelope = pipeline.run(
-                Envelope(
-                    question=str(q["pergunta"]),
-                    attributes={
-                        "grupo": "G7",
-                        "run_id": run_id,
-                        "config": config_path.stem,
-                        "pergunta_id": qid,
-                        "perfil": perfil,
-                        "rep": rep,
-                    },
-                )
-            )
-            wall_ms = round((perf_counter() - start) * 1000.0, 3)
-            calls = instrumented.snapshot_counts()
-            total_wall_ms = round(total_wall_ms + wall_ms, 3)
-            for k in total_calls:
-                total_calls[k] += calls[k]
-            completed += 1
-            executed += 1
-
-            record = {
-                "run_id": run_id,
-                "config_name": config_path.stem,
+            identity = {
+                "run_id": manifest["run_id"],
+                "config_name": manifest["config_name"],
                 "question_id": qid,
                 "perfil": perfil,
                 "rep": rep,
-                "wall_time_ms": wall_ms,
-                "calls": calls,
-                "envelope": envelope.model_dump(mode="json"),
             }
-            out_file.write_text(
-                json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-                encoding="utf-8",
-            )
 
-    manifest["summary"] = {
-        "completed_runs": completed,
+            saved = (
+                _saved_measurements(out_file, identity, question, settings)
+                if resume and out_file.exists()
+                else None
+            )
+            if saved is not None:
+                wall_ms, calls = saved
+                resumed += 1
+            else:
+                instrumented.reset_counts()
+                start = perf_counter()
+                envelope = pipeline.run(
+                    Envelope(
+                        question=question,
+                        attributes={
+                            "grupo": "G7",
+                            "run_id": identity["run_id"],
+                            "config": identity["config_name"],
+                            "pergunta_id": qid,
+                            "perfil": perfil,
+                            "rep": rep,
+                        },
+                    )
+                )
+                wall_ms = round((perf_counter() - start) * 1000.0, 3)
+                calls = instrumented.snapshot_counts()
+                _write_json(
+                    out_file,
+                    {
+                        **identity,
+                        "rrf_k_override": manifest["overrides"]["rrf_k"],
+                        "wall_time_ms": wall_ms,
+                        "calls": calls,
+                        "envelope": envelope.model_dump(mode="json"),
+                    },
+                )
+                executed += 1
+
+            total_wall_ms = round(total_wall_ms + wall_ms, 3)
+            for key in total_calls:
+                total_calls[key] += calls[key]
+
+    return {
+        "completed_runs": resumed + executed,
         "executed_runs": executed,
         "resumed_runs": resumed,
         "total_wall_time_ms": total_wall_ms,
         "total_calls": total_calls,
     }
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
-    return manifest
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -526,9 +651,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--embedding-model", help="Override opcional em memória para embeddings.model"
     )
     parser.add_argument(
+        "--rrf-k",
+        type=int,
+        default=None,
+        help="Override opcional em memória para pipeline.rrf_k (>= 1)",
+    )
+    parser.add_argument(
         "--resume",
         action="store_true",
-        help="Pula (question_id, rep) cujo envelope JSON já exista e seja válido no diretório",
+        help="Reaproveita envelopes válidos de um manifesto compatível com a execução",
     )
     parser.add_argument(
         "--dry-run",
