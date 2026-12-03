@@ -17,11 +17,11 @@ fi
 # Cada fase usa uma segmentação; trocar a segmentação exige reingerir o corpus.
 FASE_V2=()
 case "$PARTE" in
-  principal) FASE_V1=(g9-referencia g9-mesclagem) ;;
+  principal) FASE_V1=(g9-referencia g9-mesclagem g9-mesclagem-reposicao) ;;
   raio) FASE_V1=(g9-raio0 g9-mesclagem g9-raio2 g9-raio3) ;;
   segmentacao) FASE_V1=(g9-mesclagem); FASE_V2=(g9-segmentacao g9-paragrafo) ;;
   tudo)
-    FASE_V1=(g9-referencia g9-mesclagem g9-raio0 g9-raio2 g9-raio3)
+    FASE_V1=(g9-referencia g9-mesclagem g9-mesclagem-reposicao g9-raio0 g9-raio2 g9-raio3)
     FASE_V2=(g9-segmentacao g9-paragrafo)
     ;;
   *) echo "Parte desconhecida: $PARTE (use principal, raio, segmentacao ou tudo)" >&2; exit 1 ;;

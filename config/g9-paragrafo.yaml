@@ -44,5 +44,6 @@ modules:
 
 sentence:
   merge_overlaps: true
+  refill: false
   splitter: sentence-v2
   respect_paragraphs: true

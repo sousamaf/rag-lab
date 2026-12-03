@@ -1,5 +1,5 @@
 # G9 · Sentence Window · referência: janela original, raio 1, sem mesclagem
-# Única diferença entre os dois YAMLs do G9: sentence.merge_overlaps.
+# Única diferença para g9-mesclagem: sentence.merge_overlaps.
 # Lido e validado em CADA inicialização (CLI, PowerShell e API/Compose).
 # Use config/lab.local.yaml (ignorado pelo Git) para preferências individuais.
 database_url: ${DATABASE_URL:-postgresql://rag:rag@localhost:5432/rag}

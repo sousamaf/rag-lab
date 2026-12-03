@@ -137,6 +137,14 @@ class SentenceConfig(StrictModel):
     splitter: SentenceSplitter = "sentence-v1"
     # G9: a janela não atravessa parágrafos; exige o metadado gravado pelo sentence-v2.
     respect_paragraphs: StrictBool = False
+    # G9: com a mescla, preenche as vagas liberadas com os próximos candidatos do ranking.
+    refill: StrictBool = False
+
+    @model_validator(mode="after")
+    def refill_requires_merge(self) -> SentenceConfig:
+        if self.refill and not self.merge_overlaps:
+            raise ValueError("sentence.refill: true exige sentence.merge_overlaps: true.")
+        return self
 
 
 class Settings(StrictModel):

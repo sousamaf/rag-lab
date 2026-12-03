@@ -122,6 +122,8 @@ def test_sentence_budget_keeps_ranked_sources_and_nearest_whole_neighbors(servic
     services.settings = with_modules(services.settings, *modules)
     settings = services.settings
     settings.sentence.merge_overlaps = True
+    # O alvo é o orçamento: a reposição mantém a 3ª fonte na vaga liberada pela mescla.
+    settings.sentence.refill = True
     settings.pipeline.candidate_k = 3
     settings.pipeline.top_k = 2
     settings.pipeline.max_context_chars = 100

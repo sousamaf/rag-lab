@@ -1,3 +1,4 @@
+import re
 from unittest.mock import Mock
 
 import pytest
@@ -89,8 +90,10 @@ def test_sentence_window_metrics_count_overlap_only_in_same_document(services):
         "window_chars": sum(len(item["context_text"]) for item in payload["evidence"]),
         "overlapping_pairs": 1,
         "merge_overlaps": False,
+        "refill": False,
         "respect_paragraphs": False,
         "merged": {},
+        "skipped": [],
     }
     assert metrics["window_chars"] > metrics["original_chars"]
 
@@ -429,3 +432,115 @@ def test_sentence_window_merge_is_transitive(services, monkeypatch):
     assert item["id"] == "s0"
     assert item["context_text"] == " ".join(f"Frase {i}." for i in range(6))
     assert payload["attributes"]["sentence_window"]["merged"] == {"s0": ["s2", "s4"]}
+
+
+# Ranking da pergunta L01 do G9 (documento:posição), com top_k = 5 e raio 1.
+L01_RANKING = [
+    "01:6", "01:5", "01:4", "02:1", "01:8", "03:7",
+    "02:2", "01:9", "05:5", "05:6", "01:2", "04:3",
+]  # fmt: skip
+
+
+def l01_payload(services, *, merge=True, refill=False, ranking=L01_RANKING, top_k=5):
+    """Cinco documentos com 12 sentenças cada; evidências na ordem do ranking."""
+    from rag_lab.contracts import Chunk
+
+    services.store.chunks = [
+        Chunk(
+            id=f"{doc}:{pos}",
+            document_id=doc,
+            source=f"{doc}.md",
+            position=pos,
+            text=f"Frase {doc}:{pos}.",
+        )
+        for doc in ("01", "02", "03", "04", "05")
+        for pos in range(12)
+    ]
+    chunks = {chunk.id: chunk for chunk in services.store.chunks}
+    services.settings.pipeline.sentence_radius = 1
+    services.settings.pipeline.top_k = top_k
+    services.settings.sentence.merge_overlaps = merge
+    services.settings.sentence.refill = refill
+    payload = Envelope(question="RAG").model_dump()
+    payload["evidence"] = [Evidence(**chunks[key].model_dump()).model_dump() for key in ranking]
+    return SentenceWindow().run(payload, services)
+
+
+def sentence_ids(text: str) -> list[str]:
+    """ "Frase 01:3. Frase 01:4." -> ["01:3", "01:4"]."""
+    return re.findall(r"Frase (\d+:\d+)\.", text)
+
+
+def windows(payload) -> list[str]:
+    """Recorte de cada evidência como "doc: início–fim", lido do context_text."""
+    result = []
+    for item in payload["evidence"]:
+        positions = [int(s.split(":")[1]) for s in sentence_ids(item["context_text"])]
+        result.append(f"{item['document_id']}: {min(positions)}–{max(positions)}")
+    return result
+
+
+def sentences_sent(payload, top_k=5) -> list[str]:
+    """Frases que vão ao LLM (as top_k primeiras evidências), com repetições."""
+    return [s for item in payload["evidence"][:top_k] for s in sentence_ids(item["context_text"])]
+
+
+def test_sentence_window_merge_l01_without_refill_keeps_reference_sentences(services):
+    merged = l01_payload(services, refill=False)
+    assert windows(merged) == ["01: 3–9", "02: 0–2"]
+    assert merged["attributes"]["sentence_window"]["skipped"] == []
+    assert merged["attributes"]["sentence_window"]["refill"] is False
+
+    # Mesmo conjunto de frases que a referência mandaria, mas sem repetição.
+    reference = sentences_sent(l01_payload(services, merge=False))
+    sent = sentences_sent(merged)
+    assert len(reference) > len(set(reference))  # a referência repete frases
+    assert len(sent) == len(set(sent))
+    assert set(sent) == set(reference)
+
+
+def test_sentence_window_merge_l01_with_refill_fills_slots_in_ranking_order(services):
+    payload = l01_payload(services, refill=True)
+    assert windows(payload) == ["01: 3–9", "02: 0–2", "03: 6–8", "05: 4–6", "04: 2–4"]
+    metrics = payload["attributes"]["sentence_window"]
+    assert metrics["refill"] is True
+    # Pulados (não absorvidos): cruzam um recorte que já está no top_k.
+    assert metrics["skipped"] == ["02:2", "01:9", "05:6", "01:2"]
+    assert metrics["merged"] == {"01:6": ["01:5", "01:4", "01:8"]}
+
+
+@pytest.mark.parametrize("refill", [False, True])
+def test_sentence_window_merge_never_exceeds_top_k(services, refill):
+    payload = l01_payload(services, refill=refill, top_k=3)
+    assert len(payload["evidence"]) <= 3
+
+
+@pytest.mark.parametrize("refill", [False, True])
+def test_sentence_window_merge_never_joins_documents(services, refill):
+    ranking = ["01:5", "02:5", "01:6", "02:6", "03:5"]
+    payload = l01_payload(services, refill=refill, ranking=ranking)
+    assert windows(payload) == ["01: 4–7", "02: 4–7", "03: 4–6"]
+    for item in payload["evidence"]:
+        documents = {s.split(":")[0] for s in sentence_ids(item["context_text"])}
+        assert documents == {item["document_id"]}
+
+
+def test_sentence_window_merge_bridge_within_top_k_becomes_one_window(services):
+    # [0–2] e [4–6] não se tocam; o 3 ([2–4]) cruza os dois: os três viram um recorte.
+    payload = l01_payload(services, ranking=["01:1", "01:5", "01:3", "02:1"])
+    assert windows(payload) == ["01: 0–6", "02: 0–2"]
+    assert payload["attributes"]["sentence_window"]["merged"] == {"01:1": ["01:3", "01:5"]}
+
+
+def test_sentence_window_without_merge_keeps_every_candidate_unchanged(services):
+    payload = l01_payload(services, merge=False)
+    assert [item["id"] for item in payload["evidence"]] == L01_RANKING
+    assert windows(payload)[:3] == ["01: 5–7", "01: 4–6", "01: 3–5"]
+    metrics = payload["attributes"]["sentence_window"]
+    assert metrics["merged"] == {} and metrics["skipped"] == []
+
+
+def test_sentence_refill_requires_merge(config_data):
+    config_data["sentence"] = {"merge_overlaps": False, "refill": True}
+    with pytest.raises(ValueError, match="refill"):
+        Settings.model_validate(config_data)

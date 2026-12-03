@@ -82,15 +82,24 @@ módulos, ou seja, que só muda o que está sendo estudado.
 
 ## 3. Configurações (cada uma muda UMA coisa)
 
-| YAML | Raio | Mescla | Segmentador | Parágrafo | Compare com |
-| --- | --- | --- | --- | --- | --- |
-| `g9-referencia` (**baseline**) | 1 | não | v1 | não | — |
-| `g9-mesclagem` (**implementação**) | 1 | sim | v1 | não | referência |
-| `g9-raio0` | 0 | sim | v1 | não | mesclagem |
-| `g9-raio2` | 2 | sim | v1 | não | mesclagem |
-| `g9-raio3` | 3 | sim | v1 | não | mesclagem |
-| `g9-segmentacao` | 1 | sim | **v2** | não | mesclagem |
-| `g9-paragrafo` | 1 | sim | v2 | **sim** | segmentação |
+| YAML | Raio | Mescla | Reposição | Segmentador | Parágrafo | Compare com |
+| --- | --- | --- | --- | --- | --- | --- |
+| `g9-referencia` (**baseline**) | 1 | não | — | v1 | não | — |
+| `g9-mesclagem` (**implementação**) | 1 | sim | não | v1 | não | referência |
+| `g9-mesclagem-reposicao` | 1 | sim | **sim** | v1 | não | mesclagem |
+| `g9-raio0` | 0 | sim | não | v1 | não | mesclagem |
+| `g9-raio2` | 2 | sim | não | v1 | não | mesclagem |
+| `g9-raio3` | 3 | sim | não | v1 | não | mesclagem |
+| `g9-segmentacao` | 1 | sim | não | **v2** | não | mesclagem |
+| `g9-paragrafo` | 1 | sim | não | v2 | **sim** | segmentação |
+
+**Mescla** (`sentence.merge_overlaps`) olha só os `top_k` primeiros candidatos, os mesmos que
+a referência enviaria ao LLM; recortes do mesmo documento que se cruzam viram um só.
+**Reposição** (`sentence.refill`, exige a mescla): sem ela, as vagas liberadas pela mescla
+ficam vazias e o LLM recebe exatamente as frases da referência, sem repetição. Com ela, as
+vagas são preenchidas pelos próximos candidatos do ranking; quem se cruza com um recorte já
+presente é pulado (`attributes.sentence_window.skipped`). Assim a comparação separa os dois
+efeitos: tirar a repetição (`g9-mesclagem`) e mandar mais texto (`g9-mesclagem-reposicao`).
 
 Todos usam só o Embedding como recuperador (`embeddinggemma:300m`), `llama3.2:3b`,
 `top_k: 5`, `temperature: 0` e `tagging_method: terms`.
@@ -100,7 +109,7 @@ Todos usam só o Embedding como recuperador (`embeddinggemma:300m`), `llama3.2:3
 ```sh
 ollama pull llama3.2:3b
 ollama pull embeddinggemma:300m
-bash experiments/g9/rodar.sh 1 principal   # baseline e mesclagem
+bash experiments/g9/rodar.sh 1 principal   # baseline, mesclagem e mesclagem com reposição
 bash experiments/g9/rodar.sh 3             # matriz completa, 3 rodadas por pergunta
 uv run python experiments/g9/avaliar.py data/results/g9/run-XXXXXXXX
 ```

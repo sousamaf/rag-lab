@@ -75,6 +75,25 @@ def window_metrics(
     }
 
 
+def window_plan(item: dict, radius: int) -> dict:
+    """Recorte [p - r, p + r] de uma evidência, ainda sem absorver ninguém."""
+    return {
+        "item": item,
+        "start": max(0, item["position"] - radius),
+        "end": item["position"] + radius,
+        "absorbed": [],
+    }
+
+
+def windows_overlap(a: dict, b: dict, respect_paragraphs: bool = False) -> bool:
+    """Dois recortes do mesmo bloco que compartilham ao menos uma sentença."""
+    return (
+        same_block(a["item"], b["item"], respect_paragraphs)
+        and a["start"] <= b["end"]
+        and b["start"] <= a["end"]
+    )
+
+
 def plan_windows(
     evidence: list[dict], radius: int, merge: bool, respect_paragraphs: bool = False
 ) -> list[dict]:
@@ -85,15 +104,7 @@ def plan_windows(
     ao absorver, ele pode passar a cruzar uma janela criada antes; por isso a mescla
     se repete até nenhuma janela do mesmo bloco se sobrepor (fecho transitivo).
     """
-    plans = [
-        {
-            "item": item,
-            "start": max(0, item["position"] - radius),
-            "end": item["position"] + radius,
-            "absorbed": [],
-        }
-        for item in evidence
-    ]
+    plans = [window_plan(item, radius) for item in evidence]
     if not merge:
         return plans
     merged = True
@@ -101,8 +112,7 @@ def plan_windows(
         merged = False
         for i, host in enumerate(plans):
             for guest in plans[i + 1 :]:
-                same = same_block(host["item"], guest["item"], respect_paragraphs)
-                if same and guest["start"] <= host["end"] and guest["end"] >= host["start"]:
+                if windows_overlap(host, guest, respect_paragraphs):
                     host["start"] = min(host["start"], guest["start"])
                     host["end"] = max(host["end"], guest["end"])
                     host["absorbed"] += [guest["item"]["id"], *guest["absorbed"]]
@@ -114,13 +124,48 @@ def plan_windows(
     return plans
 
 
+def plan_merged_top_k(
+    evidence: list[dict],
+    radius: int,
+    top_k: int,
+    refill: bool,
+    respect_paragraphs: bool = False,
+) -> tuple[list[dict], list[str]]:
+    """Mescla só os top_k primeiros, os mesmos que a referência enviaria ao LLM.
+
+    Candidatos de fora do top_k nunca são absorvidos: absorvê-los faria o recorte
+    crescer com texto que a referência não mandaria. Com `refill`, as vagas liberadas
+    pela mescla são preenchidas na ordem do ranking, pulando quem se cruza com um
+    recorte já presente. Devolve os recortes e os ids dos candidatos pulados.
+    """
+    plans = plan_windows(evidence[:top_k], radius, True, respect_paragraphs)
+    skipped: list[str] = []
+    if not refill:
+        return plans, skipped
+    for item in evidence[top_k:]:
+        if len(plans) >= top_k:
+            break
+        candidate = window_plan(item, radius)
+        if any(windows_overlap(candidate, plan, respect_paragraphs) for plan in plans):
+            skipped.append(item["id"])
+        else:
+            plans.append(candidate)
+    return plans, skipped
+
+
 class SentenceWindow:
     def run(self, payload: dict, services: Services) -> dict:
         pipeline = services.settings.pipeline
         radius = pipeline.sentence_radius
         merge = services.settings.sentence.merge_overlaps
+        refill = services.settings.sentence.refill
         respect = services.settings.sentence.respect_paragraphs
-        plans = plan_windows(payload["evidence"], radius, merge, respect)
+        if merge:
+            plans, skipped = plan_merged_top_k(
+                payload["evidence"], radius, pipeline.top_k, refill, respect
+            )
+        else:
+            plans, skipped = plan_windows(payload["evidence"], radius, False, respect), []
         for plan in plans:
             item = plan["item"]
             chunks = services.store.window_chunks(
@@ -142,7 +187,9 @@ class SentenceWindow:
         payload["evidence"] = [plan["item"] for plan in plans]
         metrics = window_metrics(payload["evidence"], radius, pipeline.top_k, respect)
         metrics["merge_overlaps"] = merge
+        metrics["refill"] = refill
         metrics["respect_paragraphs"] = respect
         metrics["merged"] = {p["item"]["id"]: p["absorbed"] for p in plans if p["absorbed"]}
+        metrics["skipped"] = skipped
         payload["attributes"]["sentence_window"] = metrics
         return payload
