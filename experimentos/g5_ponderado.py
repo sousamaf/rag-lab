@@ -233,6 +233,11 @@ def main(argv: list[str] | None = None) -> None:
         writer.writeheader()
         writer.writerows(rows)
     print("\nPerguntas em que alguma métrica difere:")
+    if all(
+        r["recall_baseline"] == r["recall_ativo"] == r["ponderado_baseline"] == r["ponderado_ativo"]
+        for r in rows
+    ):
+        print("  nenhuma")
     for r in rows:
         values = [r[k] for k in r if k.startswith(("recall_", "ponderado_"))]
         if len(set(values)) > 1 and (
