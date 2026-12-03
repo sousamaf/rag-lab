@@ -201,27 +201,26 @@ pior que perder um que só reforça.
 
 **Critério de essencial** (campo `essenciais` do gabarito, a partir da pergunta e de `deve_conter`):
 é essencial o trecho sem o qual algum fato esperado perde a evidência que o afirma diretamente. Só
-três perguntas têm complementares: S1 (`ingestao:2`, `tfidf:2`), S4 (`ingestao:3`) e C5
-(`avaliacao:3`). Nas demais, todos os relevantes são essenciais.
+duas perguntas têm complementares: S1 (`ingestao:2`, `tfidf:2`) e S4 (`ingestao:3`). Nas demais, todos os relevantes são essenciais.
 
 | perguntas | n | recall@5 baseline | recall@5 ativo | Δ | ponderado baseline | ponderado ativo | Δ |
 |---|---|---|---|---|---|---|---|
-| todas | 24 | 0.833 | 0.826 | -0.007 | 0.833 | 0.826 | -0.007 |
+| todas | 24 | 0.833 | 0.826 | -0.007 | 0.826 | 0.819 | -0.007 |
 | teste | 12 | 0.875 | 0.875 | 0.000 | 0.875 | 0.875 | 0.000 |
 | literal | 8 | 0.875 | 0.875 | 0.000 | 0.875 | 0.875 | 0.000 |
 | semântica | 8 | 0.833 | 0.833 | 0.000 | 0.812 | 0.812 | 0.000 |
-| composta | 8 | 0.792 | 0.771 | -0.021 | 0.812 | 0.792 | -0.021 |
+| composta | 8 | 0.792 | 0.771 | -0.021 | 0.792 | 0.771 | -0.021 |
 
 Variando o peso do essencial (1, 2, 3 e 5), o Δ nas 24 perguntas fica em -0.007 e o do teste em
 0.000.
 
-**A modificação mudou a leitura?** Não na comparação entre as configurações: o Δ é o mesmo. Mudou a
-leitura de perguntas isoladas e o nível de dois perfis:
+**A modificação mudou a leitura?** Não na comparação entre as configurações: o Δ é o mesmo. Mudou o
+nível das médias nas 24 perguntas e no perfil semântico, e a leitura de uma pergunta:
 
 - **S1** "Como evitar que textos longos sejam favorecidos na busca?": 0.67 → **0.50** nas duas.
-  Os dois complementares aparecem, mas o essencial `bm25:3` não está nem entre os 12 candidatos.
-- **C5** "O que fazer quando a base não tem a resposta e o modelo pode inventar?": 0.50 → **0.67**
-  nas duas. O essencial `alucinacao:4` está em 1º; falta só o complementar `avaliacao:3` (6º).
+  Os dois complementares aparecem, mas o essencial `bm25:3` não está nem entre os 12 candidatos. A
+  métrica original sugere que a maior parte foi recuperada; a ponderada mostra que falta o trecho
+  que sustenta a resposta.
 
 **Consultas em que as configurações diferem** (todos os relevantes são essenciais, então as duas
 métricas coincidem):
@@ -242,7 +241,7 @@ C1 é anulado pela perda em C3.
 
 **Limitações:** o modo ativo muda quatro opções ao mesmo tempo, então as médias comparam as duas
 configurações e não o efeito de cada opção; os essenciais foram definidos depois das primeiras execuções, e não antes de ver os
-resultados; só 3 das 24 perguntas têm trechos complementares, o que dá pouco espaço para a
+resultados; só 2 das 24 perguntas têm trechos complementares, o que dá pouco espaço para a
 ponderação alterar as médias; o corpus é pequeno (61 trechos).
 
 ```sh
