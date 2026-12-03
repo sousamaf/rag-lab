@@ -10,7 +10,7 @@ Compara, com os mesmos valores de top_k, a recuperação semântica:
   O M2 roda só aqui: exigiria mudar a ingestão compartilhada para entrar no RAG.
 
 Só o recuperador é avaliado (sem chamar o LLM de geração). Usa o corpus e o gabarito do
-G7 (experiments/g7, CC-BY-4.0) e um banco próprio (`rag_g6`), criado automaticamente.
+G7 (experiments/g7, CC-BY-4.0) e um esquema descartável por rodada no banco `rag_g6`.
 
 Uso (na raiz do repositório; ver experiments/g6/README.md):
     uv run python experiments/g6/rodar.py
@@ -25,15 +25,20 @@ import statistics
 import subprocess
 import sys
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
+import psycopg
 import yaml
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = REPO_ROOT / "src"
@@ -293,22 +298,40 @@ def markdown_tables(summary: dict[str, Any], ks: tuple[int, ...], records: list[
 # --------------------------------------------------------------------------- banco e ingestão
 
 
-def g6_database_url(url: str, name: str = "rag_g6") -> str:
-    """Mesma conexão, outro banco: evita misturar o corpus do experimento com a base do aluno."""
-    parts = urlsplit(url)
-    return urlunsplit(parts._replace(path=f"/{name}"))
-
-
-def ensure_database(admin_url: str, name: str) -> None:
-    import psycopg
-    from psycopg import sql
-
+def ensure_database(admin_url: str, name: str) -> str:
+    """Prepara o banco dedicado e devolve sua conexão sem alterar a configuração do RAG."""
     with psycopg.connect(admin_url, autocommit=True, connect_timeout=5) as connection:
+        if connection.execute("SELECT current_database()").fetchone()[0] == name:
+            raise SystemExit("--database-name deve ser diferente do banco em DATABASE_URL.")
+        # Serializa a criação do banco para rodadas iniciadas juntas.
+        connection.execute(
+            "SELECT pg_advisory_lock(hashtext(%s))", (f"rag_lab.g6.database:{name}",)
+        )
         exists = connection.execute(
             "SELECT 1 FROM pg_database WHERE datname = %s", (name,)
         ).fetchone()
         if not exists:
             connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    return make_conninfo(admin_url, dbname=name)
+
+
+@contextmanager
+def isolated_schema(database_url: str) -> Iterator[str]:
+    """Usa um esquema exclusivo da rodada, removido ao sair da execução."""
+    schema_name = f"g6_{uuid4().hex}"
+    schema = sql.Identifier(schema_name)
+    options = conninfo_to_dict(database_url).get("options", "")
+    search_path = f"-csearch_path={schema_name},public"
+    run_url = make_conninfo(database_url, options=f"{options} {search_path}".strip())
+    with psycopg.connect(database_url, connect_timeout=5) as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("rag_lab.g6.vector",))
+        connection.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
+        connection.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+    try:
+        yield run_url
+    finally:
+        with psycopg.connect(database_url, connect_timeout=5) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
 
 
 def ingest_with_document_prefix(
@@ -366,7 +389,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--gold", type=Path, default=DEFAULT_GOLD)
     parser.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    parser.add_argument("--database-name", default="rag_g6")
+    parser.add_argument("--database-name", default="rag_g6", help="banco dedicado do experimento")
     parser.add_argument("--ks", type=int, nargs="+", default=list(DEFAULT_KS))
     parser.add_argument("--repeats", type=int, default=3, help="repetições para medir latência")
     parser.add_argument("--skip-m2", action="store_true", help="não roda a variante extra M2")
@@ -402,37 +425,39 @@ def main(argv: list[str] | None = None) -> int:
     from rag_lab.storage import PostgresStore
 
     questions = load_gold(args.gold)
-    ensure_database(b0.database_url, args.database_name)
-    store = PostgresStore(g6_database_url(b0.database_url, args.database_name))
+    database_url = ensure_database(b0.database_url, args.database_name)
     providers = Providers(b0)
 
-    print(f"Ingerindo {args.corpus} no banco {args.database_name} (sem prefixo)...")
-    start = perf_counter()
-    ingested = ingest_directory(args.corpus, b0, store, providers, config_path=args.b0)
-    ingest_seconds = perf_counter() - start
-    providers.embed(["aquecimento do modelo"])  # a 1ª chamada inclui o carregamento do modelo
-
     records = []
-    for name, settings in variants:
-        print(f"Avaliando {name}...")
-        services = Services(settings, store, providers)
-        records += evaluate_variant(name, services, questions, ks, args.repeats)
-
     m2_seconds = None
-    if not args.skip_m2:
-        print("Reindexando com prefixo de documento e avaliando M2...")
-        key = f"{providers.embedding_key}|g6-document-prefix"
+    with isolated_schema(database_url) as run_url:
+        store = PostgresStore(run_url)
+        print(f"Ingerindo {args.corpus} em um esquema novo no banco {args.database_name}...")
         start = perf_counter()
-        ingest_with_document_prefix(args.corpus, b0, store, providers, key)
-        m2_seconds = perf_counter() - start
-        services = Services(m1, store, KeyedProviders(providers, key))
-        records += evaluate_variant("M2", services, questions, ks, args.repeats)
+        ingested = ingest_directory(args.corpus, b0, store, providers, config_path=args.b0)
+        ingest_seconds = perf_counter() - start
+        providers.embed(["aquecimento do modelo"])
+
+        for name, settings in variants:
+            print(f"Avaliando {name} com a ingestão da rodada...")
+            services = Services(settings, store, providers)
+            records += evaluate_variant(name, services, questions, ks, args.repeats)
+
+        if not args.skip_m2:
+            print("Vetorizando novamente os trechos com prefixo de documento para avaliar M2...")
+            key = f"{providers.embedding_key}|g6-document-prefix"
+            start = perf_counter()
+            ingest_with_document_prefix(args.corpus, b0, store, providers, key)
+            m2_seconds = perf_counter() - start
+            services = Services(m1, store, KeyedProviders(providers, key))
+            records += evaluate_variant("M2", services, questions, ks, args.repeats)
 
     summary = summarize(records, ks)
     tables = markdown_tables(summary, ks, records)
-    run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    run_id = f"{timestamp}-{uuid4().hex[:8]}"
     out_dir = args.out / run_id
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True)
     manifest = {
         "run_id": run_id,
         "git_commit": git_commit(),

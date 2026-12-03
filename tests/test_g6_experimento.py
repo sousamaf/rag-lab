@@ -1,14 +1,18 @@
 """Testes offline do experimento do G6 (experiments/g6/rodar.py): sem banco e sem Ollama."""
 
 import importlib.util
+import os
 import sys
+from contextlib import contextmanager
 
+import psycopg
 import pytest
 from conftest import ROOT, FakeProviders
 
 from rag_lab.config import load_settings
-from rag_lab.contracts import Evidence
+from rag_lab.contracts import Chunk, Evidence
 from rag_lab.modules.base import Services
+from rag_lab.storage import PostgresStore
 
 SPEC = importlib.util.spec_from_file_location("g6_rodar", ROOT / "experiments/g6/rodar.py")
 rodar = importlib.util.module_from_spec(SPEC)
@@ -53,12 +57,6 @@ def test_ranking_metrics_without_match():
     metrics = rodar.ranking_metrics([chunk("a.md", "nada")], [{"fonte": "a.md", "trecho": "x"}], KS)
     assert metrics["mrr"] == 0.0 and metrics["first_rank"] is None
     assert all(metrics[f"recall@{k}"] == 0.0 for k in KS)
-
-
-def test_database_url_switches_only_database_name():
-    url = "postgresql://rag:segredo@postgres:5432/rag"
-    assert rodar.g6_database_url(url) == "postgresql://rag:segredo@postgres:5432/rag_g6"
-    assert rodar.g6_database_url(url, "outro").endswith("/outro")
 
 
 def test_g7_gold_is_loaded_with_four_profiles():
@@ -190,7 +188,17 @@ def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch):
     monkeypatch.chdir(ROOT)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     created = []
-    monkeypatch.setattr(rodar, "ensure_database", lambda url, name: created.append((url, name)))
+
+    def fake_database(url, name):
+        created.append((url, name))
+        return f"dbname={name}"
+
+    @contextmanager
+    def fake_schema(url):
+        yield url
+
+    monkeypatch.setattr(rodar, "ensure_database", fake_database)
+    monkeypatch.setattr(rodar, "isolated_schema", fake_schema)
     monkeypatch.setattr(rodar, "model_digest", lambda settings: None)
     monkeypatch.setattr("rag_lab.storage.PostgresStore", FakePostgresStore)
     monkeypatch.setattr("rag_lab.providers.Providers", FakeRealProviders)
@@ -200,7 +208,7 @@ def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch):
 
     assert created == [("postgresql://rag:rag@localhost:5432/rag", "rag_g6")]
     store = FakePostgresStore.instances[0]
-    assert store.url.endswith("/rag_g6")
+    assert store.url == "dbname=rag_g6"
     assert store.keys == {"fake-key", "fake-key|g6-document-prefix"}
     (run_dir,) = tmp_path.iterdir()
     import json
@@ -211,3 +219,52 @@ def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch):
     assert list(result["summary"]) == ["B0", "M1", "M1qa", "M3", "M2"]
     assert result["manifest"]["variants"]["M3"]["dual_query"] is True
     assert "## T1" in (run_dir / "tabelas.md").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def database_url():
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Defina TEST_DATABASE_URL para testar PostgreSQL/pgvector reais")
+    return url
+
+
+@pytest.mark.integration
+def test_experiment_rejects_the_database_used_by_the_lab(database_url):
+    with psycopg.connect(database_url) as connection:
+        name = connection.execute("SELECT current_database()").fetchone()[0]
+    with pytest.raises(SystemExit, match="deve ser diferente"):
+        rodar.ensure_database(database_url, name)
+
+
+@pytest.mark.integration
+def test_experiment_isolates_rounds_and_drops_their_schemas_on_exit(database_url):
+    old = Chunk(id="old", document_id="old", source="old.md", position=0, text="Rodada anterior")
+    new = Chunk(id="new", document_id="new", source="new.md", position=0, text="Rodada seguinte")
+    vector = [1.0, 0.0, 0.0]
+
+    with (
+        pytest.raises(RuntimeError, match="interrompida"),
+        rodar.isolated_schema(database_url) as old_url,
+    ):
+        old_store = PostgresStore(old_url)
+        old_store.initialize()
+        old_store.replace_document([old], [vector], "chave-M2")
+        with old_store.connect() as connection:
+            old_schema = connection.execute("SELECT current_schema() AS name").fetchone()["name"]
+
+        with rodar.isolated_schema(database_url) as new_url:
+            new_store = PostgresStore(new_url)
+            new_store.initialize()
+            new_store.replace_document([new], [vector], "chave-B0")
+            assert [item.id for item in new_store.search_vector(vector, "chave-B0", 5)] == ["new"]
+            assert [item.id for item in old_store.search_vector(vector, "chave-M2", 5)] == ["old"]
+            with new_store.connect() as connection:
+                result = connection.execute("SELECT current_schema() AS name")
+                new_schema = result.fetchone()["name"]
+
+        raise RuntimeError("rodada interrompida")
+
+    with psycopg.connect(database_url) as connection:
+        for schema in (old_schema, new_schema):
+            assert connection.execute("SELECT to_regnamespace(%s)", (schema,)).fetchone()[0] is None

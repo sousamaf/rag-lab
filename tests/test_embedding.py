@@ -130,6 +130,20 @@ def test_pipeline_activation_and_bypass(settings, enabled):
         assert "embedding" not in result["attributes"]
 
 
+def test_pipeline_discards_previous_embedding_telemetry_when_disabled(settings):
+    active = make_services(with_modules(settings, "embedding"), PREFIX)
+    first = Pipeline(active).run(Envelope(question="O que é RAG?", attributes={"grupo": "G6"}))
+    assert first.attributes["embedding"]["query_prefix"] == PREFIX
+
+    inactive = make_services(with_modules(settings), PREFIX)
+    replay = Pipeline(inactive).run(first)
+    assert replay.attributes == {"grupo": "G6"}
+    assert "embedding" not in replay.retrieval
+    assert inactive.providers.embedded == []
+    step = next(step for step in replay.trace if step["module"] == "embedding")
+    assert step["status"] == "bypass"
+
+
 # --------------------------------------------------------------------------- consulta dupla
 
 

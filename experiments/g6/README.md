@@ -43,7 +43,7 @@ Cada pergunta é vetorizada **com e sem prefixo** (no mesmo lote, uma chamada ao
 - **O M2 não entra no RAG:** exigiria mudar a ingestão, que é compartilhada por todos os grupos. Ele serve para medir quanto se ganharia aplicando o prefixo dos dois lados.
 - **Constantes:** modelo `embeddinggemma:300m` (768 dimensões), `candidate_k: 12`, `max_sentence_chars: 1000`, corpus e gabarito. B0, M1, M1qa e M3 diferem **só** pela seção `embedding:` (o script verifica isso).
 - **Só o recuperador:** o script chama o módulo Embedding direto, sem gerar resposta com o LLM. O resultado mede a técnica isoladamente e é determinístico.
-- **Banco próprio:** `rag_g6`, criado automaticamente na mesma instância do PostgreSQL. A base do seu RAG não é tocada.
+- **Banco dedicado:** `rag_g6`, criado quando necessário na mesma instância do PostgreSQL. Cada execução cria e usa um esquema próprio. Os trechos de outras rodadas ficam fora das buscas.
 - **Ingestão** com `tagging_method: terms`, para não chamar o LLM.
 
 ### Parâmetro variado e métricas
@@ -77,7 +77,13 @@ No PowerShell, `${PWD}` funciona igual. O container já recebe `DATABASE_URL` e 
 uv run python experiments/g6/rodar.py
 ```
 
-Usa `DATABASE_URL` do `.env` (padrão `postgresql://rag:rag@localhost:5432/rag`) e `OLLAMA_BASE_URL`. O usuário do banco precisa poder criar o banco `rag_g6`. Se não puder, crie-o antes, com a extensão `vector`.
+Usa `DATABASE_URL` do `.env` (padrão `postgresql://rag:rag@localhost:5432/rag`) e `OLLAMA_BASE_URL`. O script usa a mesma instância do PostgreSQL com um banco dedicado, que deve ser diferente daquele em `DATABASE_URL`. Se o usuário não puder criar o banco `rag_g6`, peça que ele seja criado com a extensão `vector` no esquema `public` e com permissão para o usuário criar esquemas.
+
+### Ingestão e novas execuções
+
+Ao iniciar uma rodada, o script ingere o corpus uma vez para B0, M1, M1qa e M3. Essas variantes, os cortes por `top_k` e as repetições de latência usam os mesmos trechos indexados. O M2 vetoriza os trechos mais uma vez porque altera o texto enviado ao modelo. Use `--skip-m2` para dispensar essa etapa.
+
+Ao terminar, o script remove o esquema da rodada, inclusive quando ocorre uma falha tratada pelo Python. Uma nova execução começa com um esquema vazio e ingere novamente o corpus escolhido. Assim, trocar `--corpus` ou rodar o script outra vez dispensa limpeza manual.
 
 ### Opções
 
@@ -87,12 +93,12 @@ Usa `DATABASE_URL` do `.env` (padrão `postgresql://rag:rag@localhost:5432/rag`)
 | `--repeats 3` | 3 | repetições para medir latência |
 | `--skip-m2` | — | não roda o M2 |
 | `--skip-extras` | — | não roda M1qa e M3 |
-| `--database-name rag_g6` | `rag_g6` | banco usado pelo experimento |
+| `--database-name rag_g6` | `rag_g6` | banco dedicado que recebe os esquemas temporários das rodadas |
 | `--b0`, `--m1`, `--gold`, `--corpus`, `--out` | arquivos deste diretório e do G7 | trocar entradas e saída |
 
 ## 4. Saídas
 
-Em `experiments/g6/results/<data-hora>/` (fora do Git):
+Em `experiments/g6/results/<identificador-da-rodada>/` (fora do Git):
 
 - `tabelas.md`: tabelas prontas para o artigo:
   - **T1** recall@k por `top_k` (com Δ em relação ao B0);
