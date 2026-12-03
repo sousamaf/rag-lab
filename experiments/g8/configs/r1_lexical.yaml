@@ -1,0 +1,48 @@
+# G8 · R1 — Reranking lexical: a referência original do laboratório.
+# O script experiments/g8/rodar.py troca o banco para `rag_g8`, o recuperador
+# (--retrievers) e o candidate_k (--pools); as três configs diferem só no reranking.
+database_url: ${DATABASE_URL:-postgresql://rag:rag@localhost:5432/rag}
+tagging_method: terms # classificação local: a ingestão do experimento não chama o LLM
+
+llm:
+  provider: ollama
+  base_url: ${OLLAMA_BASE_URL:-http://localhost:11434}
+  model: llama3.2:3b
+  api_key_env: LLM_API_KEY
+  temperature: 0.0
+  timeout: 120
+
+embeddings:
+  provider: ollama
+  base_url: ${OLLAMA_BASE_URL:-http://localhost:11434}
+  model: embeddinggemma:300m
+  api_key_env: EMBEDDING_API_KEY
+  dimensions: 768
+  timeout: 120
+
+pipeline:
+  top_k: 5
+  candidate_k: 12
+  rrf_k: 60
+  expanded_queries: 3
+  sentence_radius: 1
+  max_context_chars: 12000
+  max_sentence_chars: 1000
+
+reranking:
+  strategy: lexical
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+  max_length: 512
+  batch_size: 16
+
+modules:
+  multi_query: {enabled: false}
+  hyde: {enabled: false}
+  decomposicao: {enabled: false}
+  tfidf: {enabled: false}
+  bm25: {enabled: true}
+  embedding: {enabled: false}
+  hybrid: {enabled: false}
+  reranking: {enabled: true}
+  sentence: {enabled: false}
+  compressao: {enabled: false}

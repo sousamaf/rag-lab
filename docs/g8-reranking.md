@@ -114,10 +114,12 @@ e descarte a primeira pergunta.
   deixa de importar (acoplamento A1 do G7): no `lexical`, só o conjunto de candidatos
   importa; no `cross_encoder`, a ordem da busca só decide os empates.
 
-## Próximos passos do grupo
+## Experimento
 
-1. **Documentos e perguntas:** gabarito com pergunta literal, paráfrase, pergunta
-   composta e pergunta sem resposta, com os trechos esperados anotados antes de rodar.
-2. **Experimento:** para cada pergunta, comparar busca sem reranking, `lexical` e
-   `cross_encoder`. Registrar a posição do 1º acerto, recall@`top_k`, `scoring_ms` e
-   se a citação sustenta a resposta.
+O experimento com gabarito está em [`experiments/g8/`](../experiments/g8/README.md):
+sem reranking × `lexical` × `cross_encoder`, com BM25 e TF-IDF, sobre o corpus e o
+gabarito do G7. Resultados e decisão em
+[`experiments/g8/analise.md`](../experiments/g8/analise.md). Em resumo, o cross-encoder
+foi a melhor variante nas métricas por trecho, o `lexical` foi pior do que não
+reordenar, e o maior limite está na primeira etapa: três perguntas semânticas não têm
+o trecho certo entre os candidatos, e nenhum reranking pode trazê-lo.
