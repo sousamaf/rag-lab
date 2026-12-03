@@ -1,4 +1,5 @@
 import json
+from unittest.mock import Mock
 
 import pytest
 from conftest import with_modules
@@ -50,6 +51,19 @@ def test_all_ten_modules_compose_and_hyde_is_not_evidence(services):
     assert "DOCUMENTO HIPOTÉTICO" not in services.providers.calls[-1][1]
     assert "hybrid" in result.evidence[0].scores
     assert "reranking" in result.evidence[0].scores
+
+
+@pytest.mark.parametrize("generated", ["", " \n\t ", "- **\n• *"])
+def test_hyde_rejects_empty_document_before_embedding(services, monkeypatch, generated):
+    services.settings = with_modules(services.settings, "hyde", "embedding")
+    monkeypatch.setattr(services.providers, "chat", Mock(return_value=generated))
+    embed = Mock(wraps=services.providers.embed)
+    monkeypatch.setattr(services.providers, "embed", embed)
+
+    with pytest.raises(RuntimeError, match="documento hipotético vazio"):
+        Pipeline(services).run(Envelope(question="Como funciona RAG?"))
+
+    embed.assert_not_called()
 
 
 @pytest.mark.parametrize("hybrid", [False, True])
