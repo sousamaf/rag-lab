@@ -18,6 +18,8 @@ class HyDE:
 
         texto_limpo = re.sub(r"^\s*[-•]\s", "", texto_gerado, flags=re.MULTILINE)
         texto_limpo = " ".join(texto_limpo.replace("*", "").split())
+        if not texto_limpo:
+            raise RuntimeError("O HyDE recebeu um documento hipotético vazio do modelo.")
 
         payload["attributes"]["hyde"] = "DOCUMENTO HIPOTÉTICO: " + texto_limpo[:600]
 
