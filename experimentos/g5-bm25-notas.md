@@ -242,10 +242,31 @@ C1 é anulado pela perda em C3.
 **Limitações:** o modo ativo muda quatro opções ao mesmo tempo, então as médias comparam as duas
 configurações e não o efeito de cada opção; os essenciais foram definidos depois das primeiras execuções, e não antes de ver os
 resultados; só 2 das 24 perguntas têm trechos complementares, o que dá pouco espaço para a
-ponderação alterar as médias; o corpus é pequeno (61 trechos).
+ponderação alterar as médias; o corpus é pequeno (61 trechos) e o sinal do Δ muda quando entram 8 trechos de outro documento.
+
+### Reprodução e corpus consultado
 
 ```sh
-rag-lab --config experimentos/g5-configs/baseline.yaml ingest experimentos/g5-corpus
 python experimentos/g5_ponderado.py
 ```
+
+O script lê os trechos direto de [g5-corpus/](g5-corpus/) e os mantém em memória, na mesma ordem
+em que o banco os devolve. Não usa PostgreSQL nem ingestão. O `manifesto.json` grava a pasta, os
+documentos, a quantidade de trechos (61) e o SHA-256 dos trechos consultados (fonte, posição e
+texto).
+
+O isolamento é necessário porque o resultado depende do corpus. Lendo do banco, com os 8 trechos de
+`examples/documents` ingeridos junto dos 61 do G5, o Δ nas 24 perguntas passava de -0.007 para
++0.014 nas duas métricas (a baseline caía de 0.833 para 0.812 no recall original e de 0.826 para
+0.806 no ponderado; o modo ativo não mudava). Uma diferença desse tamanho entre as configurações
+muda de sinal com poucos trechos a mais.
+
+Os demais scripts do G5 (`g5_bm25.py`, `g5_topk.py` e `g5_geracao.py`) consultam o banco inteiro:
+rode-os em uma base dedicada, inicialmente vazia, só com `g5-corpus/` ingerido.
+
+**Gabarito reduzido (`--gold`):** recortes sem perguntas são omitidos da tabela e listados na saída
+e no manifesto (`recortes_omitidos`). Com as duas literais L1 e L2, saem `todas`, `teste` e
+`literal`; `semantica` e `composta` são omitidos. O script para antes de executar, explicando o
+problema, se não houver pergunta com trechos relevantes, se faltar campo ou `essenciais`, se
+`essenciais` não estiver contido em `relevantes` ou se um trecho citado não existir no corpus.
 
