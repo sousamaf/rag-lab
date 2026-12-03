@@ -123,3 +123,33 @@ Os manifestos e envelopes originais precisam ser recuperados do diretório usado
 pela equipe para que a coleta histórica possa ser auditada registro por registro.
 A reprodução gera sua própria evidência com data, versão do código, ambiente,
 digests e hashes. Tempos e respostas geradas podem variar entre execuções.
+
+### Replicação de 03/12/2026
+
+O [arquivo da replicação](results/reproducao-c5b5733.tar.gz) contém os manifestos
+e envelopes de uma execução independente no commit `c5b5733`, as tabelas T1–T6,
+o resultado da ingestão, as versões do ambiente e o resumo de verificação.
+Os dados desta replicação ficam no arquivo compactado. As tabelas das pastas
+`results/rr_vs_rrf/` e `results/llm_ref_gemma/` registram a coleta de 27/11/2026.
+
+SHA-256 do arquivo `32add77f0a94f51abaede979499e8e9ad8bd7821f9c70c13af9bd4260ce8a3fc`.
+
+O replay conferiu 144/144 envelopes da bateria principal e 48/48 da bateria
+de referência. Os IDs e a ordem dos candidatos e das evidências coincidiram
+nas 48 comparações pareadas entre os dois geradores. Na bateria principal, o
+recall de trechos no top 5 repetiu os valores de 0,9630 para round-robin e
+0,8889 para RRF. O avaliador encontrou 25 casos de *Fusion Tax*, ante 29 na
+coleta histórica.
+
+Para conferir novamente o replay do arquivo, extraia os dados e rode o avaliador
+offline:
+
+```bash
+out=data/results/g7/replicacao-arquivada
+mkdir -p "$out"
+tar -xzf experiments/g7/results/reproducao-c5b5733.tar.gz -C "$out"
+for bateria in rr_vs_rrf llm_ref_gemma; do
+  uv run --frozen python experiments/g7/avaliar.py --runs-dir "$out/$bateria" \
+    --out-dir "$out/reavaliacao/$bateria"
+done
+```
