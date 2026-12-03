@@ -14,6 +14,7 @@ from rag_lab.contracts import Envelope
 from rag_lab.doctor import check_environment
 from rag_lab.ingestion import ingest_directory
 from rag_lab.modules.base import Services
+from rag_lab.modules.reranking import RerankingError
 from rag_lab.pipeline import Pipeline
 from rag_lab.providers import Providers
 from rag_lab.storage import PostgresStore
@@ -84,7 +85,7 @@ def main() -> None:
                 file=sys.stderr,
             )
         sys.exit(1)
-    except (TagCatalogError, TagClassificationError) as error:
+    except (TagCatalogError, TagClassificationError, RerankingError) as error:
         print(error, file=sys.stderr)
         sys.exit(1)
     except Exception as error:

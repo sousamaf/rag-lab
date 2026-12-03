@@ -28,6 +28,12 @@ pipeline:
   max_context_chars: 12000
   max_sentence_chars: 1000
 
+reranking:                    # G8; só tem efeito com modules.reranking ativo
+  strategy: lexical           # lexical (referência) | cross_encoder (exige --extra rerank)
+  model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1  # multilíngue, inclui português
+  max_length: 512             # tokens do par pergunta + trecho; máx. 512 no modelo padrão
+  batch_size: 16
+
 modules:
   multi_query: {enabled: false}
   hyde: {enabled: false}
