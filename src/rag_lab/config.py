@@ -14,9 +14,12 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializeAsAny,
     StrictBool,
     StrictFloat,
     StrictInt,
+    StrictStr,
+    field_validator,
     model_validator,
 )
 
@@ -69,6 +72,22 @@ class Switch(StrictModel):
     enabled: StrictBool
 
 
+class DecomposicaoSwitch(Switch):
+    """Os padrões reproduzem a referência: uma subpergunta por linha, sempre decompõe."""
+
+    strategy: Literal["reference", "structured"] = "reference"
+    skip_simple: StrictBool = False  # só com `structured`: pergunta simples não é decomposta
+
+
+class BM25Switch(Switch):
+    """BM25 aceita parâmetros opcionais; os padrões reproduzem a referência (Lucene)."""
+
+    k1: float = Field(default=1.5, ge=0, le=10)
+    b: float = Field(default=0.75, ge=0, le=1)
+    idf: Literal["lucene", "okapi", "classic"] = "lucene"
+    min_idf: float = Field(default=0, ge=0, le=20)  # 0 = não ignora nenhum termo da consulta
+
+
 class PipelineConfig(StrictModel):
     top_k: int = Field(default=5, ge=1, le=100)
     candidate_k: int = Field(default=12, ge=1, le=100)
@@ -82,6 +101,23 @@ class PipelineConfig(StrictModel):
 class HybridConfig(StrictModel):
     strategy: FusionStrategy = "rrf"
     weights: dict[RetrieverName, Weight] = Field(default_factory=dict)
+
+
+class EmbeddingModuleConfig(StrictModel):
+    """Opções do módulo Embedding (G6). Prefixo vazio reproduz a busca original."""
+
+    # Instrução aplicada só às perguntas (busca assimétrica). Ex. para o EmbeddingGemma:
+    # "task: search result | query: ". Não altera os vetores dos trechos já indexados.
+    query_prefix: StrictStr = Field(default="", max_length=200)
+    # Consulta dupla: vetoriza a pergunta com e sem prefixo e busca com a média normalizada
+    # dos dois vetores (equivale a ordenar pela média dos dois cossenos). Exige query_prefix.
+    dual_query: StrictBool = False
+
+    @model_validator(mode="after")
+    def validate_dual_query(self) -> EmbeddingModuleConfig:
+        if self.dual_query and not self.query_prefix:
+            raise ValueError("embedding.dual_query exige embedding.query_prefix.")
+        return self
 
 
 class RerankingConfig(StrictModel):
@@ -99,10 +135,27 @@ class Settings(StrictModel):
     llm: LLMConfig
     embeddings: EmbeddingConfig
     pipeline: PipelineConfig
-    modules: dict[str, Switch]
+    modules: dict[str, SerializeAsAny[Switch]]
     tagging_method: TaggingMethod = "llm"
     hybrid: HybridConfig = Field(default_factory=HybridConfig)
+    # Seção do módulo G6; não confundir com `embeddings`, que configura o endpoint do modelo.
+    embedding: EmbeddingModuleConfig = Field(default_factory=EmbeddingModuleConfig)
     reranking: RerankingConfig = Field(default_factory=RerankingConfig)
+
+    @field_validator("modules", mode="before")
+    @classmethod
+    def parse_decomposicao_options(cls, modules):
+        if isinstance(modules, dict) and isinstance(modules.get("decomposicao"), dict):
+            options = DecomposicaoSwitch.model_validate(modules["decomposicao"])
+            modules = {**modules, "decomposicao": options}
+        return modules
+
+    @field_validator("modules", mode="before")
+    @classmethod
+    def parse_bm25_options(cls, modules):
+        if isinstance(modules, dict) and isinstance(modules.get("bm25"), dict):
+            modules = {**modules, "bm25": BM25Switch.model_validate(modules["bm25"])}
+        return modules
 
     @model_validator(mode="after")
     def validate_pipeline(self) -> Settings:
@@ -123,6 +176,13 @@ class Settings(StrictModel):
                     )
                 if sum(self.hybrid.weights.values()) <= 0:
                     raise ValueError("hybrid.weights exige ao menos um peso maior que zero.")
+        decomposicao = self.modules["decomposicao"]
+        if (
+            isinstance(decomposicao, DecomposicaoSwitch)
+            and decomposicao.skip_simple
+            and decomposicao.strategy != "structured"
+        ):
+            raise ValueError("skip_simple exige strategy 'structured'.")
         if self.modules["hyde"].enabled and not self.modules["embedding"].enabled:
             raise ValueError("HyDE exige Embedding ativo.")
         if self.pipeline.candidate_k < self.pipeline.top_k:
