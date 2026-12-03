@@ -188,3 +188,19 @@ def test_decomposicao_metrics_reach_response_and_disappear_on_bypass(services):
     assert "decomposicao" not in bypassed.attributes
     assert bypassed.queries == ["RAG"]
     assert [t["status"] for t in bypassed.trace if t["module"] == "decomposicao"] == ["bypass"]
+
+
+def test_bm25_metrics_reach_response_and_disappear_on_bypass(services):
+    services.settings = with_modules(services.settings, "bm25")
+    result = Pipeline(services).run(Envelope(question="RAG", attributes={"grupo": "G5"}))
+    payload = json.loads(result.model_dump_json())
+    assert payload["attributes"]["grupo"] == "G5"
+    assert payload["attributes"]["bm25"]["hits"] == 1
+    assert [t["status"] for t in payload["trace"] if t["module"] == "bm25"] == ["executed"]
+
+    services.settings = with_modules(services.settings, "embedding")
+    bypassed = Pipeline(services).run(Envelope.model_validate(payload))
+    assert bypassed.attributes["grupo"] == "G5"
+    assert "bm25" not in bypassed.attributes
+    assert "bm25" not in bypassed.retrieval
+    assert [t["status"] for t in bypassed.trace if t["module"] == "bm25"] == ["bypass"]
