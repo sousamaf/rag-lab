@@ -84,6 +84,7 @@ def test_sentence_window_metrics_count_overlap_only_in_same_document(services):
         "window_chars": sum(len(item["context_text"]) for item in payload["evidence"]),
         "overlapping_pairs": 1,
         "merge_overlaps": False,
+        "respect_paragraphs": False,
         "merged": {},
     }
     assert metrics["window_chars"] > metrics["original_chars"]
@@ -139,3 +140,72 @@ def test_sentence_window_empty_window_fails_visibly(services):
     services.store.window = lambda document_id, position, radius: ""
     with pytest.raises(RuntimeError, match="sem texto"):
         run_window(services, [0], radius=1)
+
+
+# --- G9 · janela limitada ao parágrafo ----------------------------------------------
+def paragraph_store(services):
+    """d1: parágrafo 0 = posições 0-1; parágrafo 1 = posição 2."""
+    from rag_lab.contracts import Chunk
+
+    texts = ["Primeira do p0.", "Segunda do p0.", "Única do p1."]
+    services.store.chunks = [
+        Chunk(
+            id=f"s{i}",
+            document_id="d1",
+            source="a.md",
+            position=i,
+            text=text,
+            metadata={"paragraph": 0 if i < 2 else 1},
+        )
+        for i, text in enumerate(texts)
+    ]
+    services.settings.sentence.splitter = "sentence-v2"
+
+
+def test_sentence_window_respect_paragraphs_stops_at_paragraph(services):
+    paragraph_store(services)
+    services.settings.sentence.respect_paragraphs = True
+    evidence = run_window(services, [1, 2], radius=1)
+    assert evidence[0]["context_text"] == "Primeira do p0. Segunda do p0."
+    assert evidence[1]["context_text"] == "Única do p1."
+
+
+def test_sentence_window_without_respect_crosses_paragraph(services):
+    paragraph_store(services)
+    [item] = run_window(services, [1], radius=1)
+    assert item["context_text"] == "Primeira do p0. Segunda do p0. Única do p1."
+
+
+def test_sentence_window_merge_does_not_join_paragraphs(services):
+    paragraph_store(services)
+    services.settings.sentence.respect_paragraphs = True
+    services.settings.sentence.merge_overlaps = True
+    payload = window_payload(services, [1, 2], radius=1)
+    assert payload["attributes"]["sentence_window"]["merged"] == {}
+    assert payload["attributes"]["sentence_window"]["overlapping_pairs"] == 0
+    assert len(payload["evidence"]) == 2
+
+
+def test_sentence_window_respect_paragraphs_without_metadata_fails_visibly(services):
+    services.settings.sentence.respect_paragraphs = True
+    with pytest.raises(RuntimeError, match="sentence-v2"):
+        run_window(services, [0], radius=1)
+
+
+def test_sentence_window_merge_is_transitive(services):
+    """Host que cresce ao absorver passa a cruzar janela criada antes: tudo vira uma janela.
+
+    Ranking 0, 4, 2 com raio 1: [0-1] e [3-5] não se tocam; o 2 ([1-3]) cruza os dois.
+    """
+    from rag_lab.contracts import Chunk
+
+    services.store.chunks = [
+        Chunk(id=f"s{i}", document_id="d1", source="a.md", position=i, text=f"Frase {i}.")
+        for i in range(6)
+    ]
+    services.settings.sentence.merge_overlaps = True
+    payload = window_payload(services, [0, 4, 2], radius=1)
+    [item] = payload["evidence"]
+    assert item["id"] == "s0"
+    assert item["context_text"] == " ".join(f"Frase {i}." for i in range(6))
+    assert payload["attributes"]["sentence_window"]["merged"] == {"s0": ["s2", "s4"]}

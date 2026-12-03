@@ -109,11 +109,16 @@ class PostgresStore:
             ).fetchall()
         return [Evidence.model_validate(row) for row in rows]
 
-    def window(self, document_id: str, position: int, radius: int) -> str:
+    def window(
+        self, document_id: str, position: int, radius: int, paragraph: int | None = None
+    ) -> str:
+        # G9: com `paragraph`, só entram vizinhas do mesmo parágrafo (metadado do sentence-v2).
         with self.connect() as connection:
             rows = connection.execute(
                 "SELECT text FROM rag_chunks WHERE document_id = %s "
-                "AND position BETWEEN %s AND %s ORDER BY position",
-                (document_id, position - radius, position + radius),
+                "AND position BETWEEN %s AND %s "
+                "AND (%s::int IS NULL OR (metadata->>'paragraph')::int = %s::int) "
+                "ORDER BY position",
+                (document_id, position - radius, position + radius, paragraph, paragraph),
             ).fetchall()
         return " ".join(row["text"] for row in rows)

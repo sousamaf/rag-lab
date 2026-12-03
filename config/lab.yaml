@@ -42,3 +42,5 @@ modules:
 
 sentence:
   merge_overlaps: false
+  splitter: sentence-v1        # sentence-v2: sem títulos, abreviações, parágrafos (reingira)
+  respect_paragraphs: false    # true exige sentence-v2

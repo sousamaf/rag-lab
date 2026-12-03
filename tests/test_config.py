@@ -112,3 +112,23 @@ def test_invalid_hybrid_config_rejected(config_data, hybrid_cfg):
     with pytest.raises(ValidationError):
         Settings.model_validate(config_data)
 
+
+
+def test_sentence_paragraphs_require_sentence_v2(config_data):
+    config_data["tagging_method"] = "terms"
+    config_data["sentence"] = {"respect_paragraphs": True}
+    with pytest.raises(ValidationError, match="sentence-v2"):
+        Settings.model_validate(config_data)
+    config_data["sentence"]["splitter"] = "sentence-v2"
+    assert Settings.model_validate(config_data).sentence.respect_paragraphs
+
+
+def test_g9_configs_are_valid_and_differ_only_in_the_studied_option():
+    from conftest import ROOT
+
+    base = yaml.safe_load((ROOT / "config/g9-referencia.yaml").read_text(encoding="utf-8"))
+    for path in sorted((ROOT / "config").glob("g9-*.yaml")):
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        Settings.model_validate(data)
+        for section in ("llm", "embeddings", "modules", "tagging_method"):
+            assert data[section] == base[section], f"{path.name}: {section}"
