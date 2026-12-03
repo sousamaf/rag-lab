@@ -171,3 +171,20 @@ def test_pipeline_without_hybrid_uses_round_robin_and_leaves_hybrid_bypassed(ser
     assert result.evidence
     assert "hybrid" not in result.evidence[0].scores
 
+
+
+def test_decomposicao_metrics_reach_response_and_disappear_on_bypass(services):
+    services.settings = with_modules(services.settings, "decomposicao", "embedding")
+    result = Pipeline(services).run(Envelope(question="RAG", attributes={"grupo": "G3"}))
+    payload = json.loads(result.model_dump_json())
+    assert payload["attributes"]["grupo"] == "G3"
+    assert payload["attributes"]["decomposicao"]["adicionadas"] == 2
+    assert payload["queries"][0] == "RAG"
+    assert [t["status"] for t in payload["trace"] if t["module"] == "decomposicao"] == ["executed"]
+
+    services.settings = with_modules(services.settings, "embedding")
+    bypassed = Pipeline(services).run(Envelope.model_validate(payload))
+    assert bypassed.attributes["grupo"] == "G3"
+    assert "decomposicao" not in bypassed.attributes
+    assert bypassed.queries == ["RAG"]
+    assert [t["status"] for t in bypassed.trace if t["module"] == "decomposicao"] == ["bypass"]
