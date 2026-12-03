@@ -14,6 +14,10 @@ Métrica modificada: cobertura ponderada do contexto.
 
 Também registra o tamanho do contexto, as sentenças repetidas e o tempo do módulo.
 Perguntas sem resposta na base ficam fora das médias: não há trecho a recuperar.
+
+Tabelas: (1) comparação principal, referência x mesclagem; (2) variação do raio,
+0 a 3, com mesclagem; (3) segmentação sentence-v1 x sentence-v2 x limite de parágrafo.
+Configurações sem resultados são omitidas.
 """
 
 from __future__ import annotations
@@ -32,16 +36,26 @@ ROOT = Path(__file__).resolve().parents[2]
 GABARITO = ROOT / "experiments/g9/perguntas_gabarito.yaml"
 CORPUS = ROOT / "experiments/g9/corpus"
 RESULTS = ROOT / "data/results/g9"
-CONFIGS = ["g9-referencia", "g9-mesclagem"]
+TABELAS = {
+    "Comparação principal (baseline x implementação)": ["g9-referencia", "g9-mesclagem"],
+    "Variação do raio (com mesclagem)": ["g9-raio0", "g9-mesclagem", "g9-raio2", "g9-raio3"],
+    "Segmentação (raio 1, com mesclagem)": ["g9-mesclagem", "g9-segmentacao", "g9-paragrafo"],
+}
+CONFIGS = list(dict.fromkeys(c for configs in TABELAS.values() for c in configs))
 PESO = {True: 2, False: 1}
 
 
-def corpus_sentences() -> list[str]:
-    """Todas as sentenças do corpus, cortadas como na ingestão."""
+def config_of(config: str) -> dict:
+    """O YAML copiado junto dos resultados (o que foi de fato usado na execução)."""
+    return yaml.safe_load((RESULTS / f"{config}.yaml").read_text(encoding="utf-8"))
+
+
+def corpus_sentences(splitter: str = "sentence-v1") -> list[str]:
+    """Todas as sentenças do corpus, cortadas como na ingestão daquela configuração."""
     return [
         chunk.text
         for path in sorted(CORPUS.glob("*.md"))
-        for chunk in split_document(path.name, path.read_text(encoding="utf-8"), 1000)
+        for chunk in split_document(path.name, path.read_text(encoding="utf-8"), 1000, splitter)
     ]
 
 
@@ -75,9 +89,13 @@ def module_ms(envelope: dict) -> float:
 
 def evaluate() -> list[dict]:
     gabarito = yaml.safe_load(GABARITO.read_text(encoding="utf-8"))["perguntas"]
-    sentences = corpus_sentences()
     rows = []
     for config in CONFIGS:
+        if not (RESULTS / f"{config}.yaml").exists():
+            continue
+        settings = config_of(config)
+        splitter = settings.get("sentence", {}).get("splitter", "sentence-v1")
+        sentences = corpus_sentences(splitter)
         for question in gabarito:
             for path in sorted((RESULTS / config).glob(f"{question['id']}-r*.json")):
                 envelope = json.loads(path.read_text(encoding="utf-8"))
@@ -86,6 +104,8 @@ def evaluate() -> list[dict]:
                 rows.append(
                     {
                         "config": config,
+                        "raio": settings["pipeline"]["sentence_radius"],
+                        "segmentador": splitter,
                         "id": question["id"],
                         "perfil": question["perfil"],
                         "rodada": path.stem.rsplit("-r", 1)[1],
@@ -116,19 +136,20 @@ def evaluate() -> list[dict]:
     return rows
 
 
-def summary(rows: list[dict]) -> str:
+def summary(rows: list[dict], configs: list[str] = CONFIGS) -> str:
     lines = [
-        "| Configuração | recall@k (original) | Cobertura ponderada (modificada) "
+        "| Configuração | Raio | recall@k (original) | Cobertura ponderada (modificada) "
         "| Contexto (caracteres) | Sentenças repetidas | Tempo do módulo (ms) |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
-    for config in CONFIGS:
+    for config in configs:
         mine = [r for r in rows if r["config"] == config]
         answerable = [r for r in mine if r["recall_at_k"] is not None]
         if not mine:
             continue
         lines.append(
             f"| {config} "
+            f"| {mine[0]['raio']} "
             f"| {mean(r['recall_at_k'] for r in answerable):.3f} "
             f"| {mean(r['cobertura_ponderada'] for r in answerable):.3f} "
             f"| {mean(r['contexto_chars'] for r in mine):.0f} "
@@ -146,7 +167,13 @@ def main() -> None:
         writer = csv.DictWriter(file, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    print(summary(rows))
+    tabelas = "\n\n".join(
+        f"### {titulo}\n\n{summary(rows, configs)}"
+        for titulo, configs in TABELAS.items()
+        if any(r["config"] in configs for r in rows)
+    )
+    (RESULTS / "tabelas.md").write_text(tabelas + "\n", encoding="utf-8")
+    print(tabelas)
     print("\nPor pergunta (rodada 1):")
     for r in rows:
         if r["rodada"] == "1":
@@ -155,7 +182,8 @@ def main() -> None:
                 f"cobertura={r['cobertura_ponderada']} repetidas={r['sentencas_repetidas']} "
                 f"mescladas={r['mescladas']} [{r['posicoes']}]"
             )
-    print(f"\nDetalhes, com as respostas: {RESULTS / 'metricas.csv'}")
+    print(f"\nTabelas em Markdown: {RESULTS / 'tabelas.md'}")
+    print(f"Detalhes, com as respostas: {RESULTS / 'metricas.csv'}")
 
 
 if __name__ == "__main__":

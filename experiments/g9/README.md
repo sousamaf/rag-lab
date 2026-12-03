@@ -1,0 +1,136 @@
+# G9 · Sentence Window
+
+Grupo: Amanda Ribeiro, Allany Miguel e João Pedro Oliveira.
+Missão ([docs/missoes.md](../../docs/missoes.md)): **melhorar a segmentação e variar o raio de vizinhança**.
+
+## 1. O que o módulo faz e onde ele atua
+
+O pipeline roda nesta ordem (`MODULE_ORDER` em `src/rag_lab/config.py`):
+
+```
+multi_query → hyde → decomposicao → tfidf → bm25 → embedding → hybrid → reranking → SENTENCE → compressao → build_context → LLM
+```
+
+1. **Ingestão** (`ingestion.py`): cada documento é cortado em **sentenças**; cada sentença é
+   um trecho no banco, com `position` (0, 1, 2…) dentro do documento.
+2. **Recuperação** (embedding, BM25…): busca as sentenças mais parecidas com a pergunta.
+   Sentença curta é boa para a busca, porque o vetor fica focado.
+3. **Sentence Window** (`modules/sentence.py`): para cada sentença recuperada, busca as
+   vizinhas do **mesmo documento** (`position - raio` até `position + raio`) e guarda o
+   texto ampliado em `context_text`. O campo `text` continua sendo só a sentença original.
+4. **build_context** (`pipeline.py`): pega as `top_k` (5) primeiras evidências e envia ao LLM
+   o `context_text` delas, até `max_context_chars`.
+
+Ideia central: **busca com sentença pequena, resposta com janela maior**. Exemplo do corpus:
+na pergunta L03, a busca acha *"A carteirinha … só libera empréstimos depois de 24 horas."*,
+mas a resposta está na frase seguinte, *"Esse intervalo existe para que a equipe confira os
+dados…"*. Com raio 1, a frase seguinte também vai para o LLM.
+
+## 2. O que cada pessoa fez (commits na branch `g9-sentence-window`)
+
+| Pessoa | Commit | O que mudou |
+| --- | --- | --- |
+| Allany | `328d871` | Testes que documentam o comportamento original da janela (raio 0, raio grande, limite de documento) e um teste `xfail` que **prova o problema**: janelas vizinhas repetem sentenças no contexto. |
+| Allany | `27195da` | Métricas da janela no envelope: `attributes.sentence_window` com raio, nº de evidências, caracteres antes/depois da janela e pares de janelas sobrepostas. |
+| João Pedro | `a373fb9` | **Mesclagem de janelas sobrepostas** (`sentence.merge_overlaps`), erro visível quando a janela vem vazia, corpus fictício (5 documentos), gabarito com 9 perguntas, YAMLs `g9-referencia` e `g9-mesclagem`, `rodar.sh` e `avaliar.py` com a métrica original e a modificada. |
+| Amanda | (este commit) | **Segmentador `sentence-v2`**, **janela limitada ao parágrafo**, correção da mesclagem (fecho transitivo), **YAMLs da variação de raio e da segmentação**, `rodar.sh` que ingere o corpus sozinho e `avaliar.py` com três tabelas. Detalhes abaixo. |
+
+### Detalhes da parte da Amanda
+
+**a) Segmentador `sentence-v2`** (`src/rag_lab/ingestion.py`, opção `sentence.splitter`).
+O `sentence-v1` original corta em `.`, `!`, `?` e em toda quebra de linha. Problemas:
+
+| Problema no v1 | Exemplo | v2 |
+| --- | --- | --- |
+| Título markdown vira "sentença" e entra na busca e na janela | `# Empréstimos na Rede Ipê` é o trecho 0 | O título vira o metadado `section` e não é mais trecho |
+| Abreviação corta a frase | `O Dr.` / `Silva chegou.` | Lista de abreviações (Dr., Sra., Prof., Av., art., nº, pág., etc.) e iniciais (`J. Souza`) |
+| Linha quebrada no meio da frase vira duas sentenças | `Uma frase quebrada` / `em duas linhas.` | Linhas do mesmo parágrafo são unidas |
+| Não sabe onde termina o parágrafo | — | Cada trecho grava `paragraph` (0, 1, 2…) nos metadados |
+
+Itens de lista (`- item`, `1. item`) continuam sendo unidades separadas. O padrão continua
+`sentence-v1`, então **nada muda para os outros grupos**. Trocar o segmentador exige
+**reingerir** os documentos.
+
+**b) Janela limitada ao parágrafo** (opção `sentence.respect_paragraphs`, exige `sentence-v2`).
+Com raio 1, a sentença que fecha um parágrafo puxava a primeira frase do parágrafo seguinte,
+que muitas vezes é sobre outro assunto. Com a opção ligada, `store.window(..., paragraph=)`
+só devolve vizinhas do mesmo parágrafo. A mesclagem também deixa de juntar parágrafos
+diferentes. Se a base foi ingerida com v1 (sem `paragraph`), o módulo **falha com mensagem
+clara** em vez de ignorar a opção, como pede o contrato.
+
+**c) Correção na mesclagem.** O João já tinha feito a mesclagem. Ela unia uma janela nova à
+primeira janela anterior que ela cruzava, mas quando essa janela crescia, podia passar a
+cruzar **outra janela criada antes**, e as duas não eram unidas. Resultado: sentenças
+repetidas mesmo com `merge_overlaps: true`. Num teste com raio 3, a janela de `02:2`
+cresceu para o intervalo [0–8] e passou a cruzar a de `02:9` ([6–12]). Agora a mescla
+se repete até não sobrar nenhuma sobreposição. Teste: `test_sentence_window_merge_is_transitive`.
+
+**d) Experimento completo.** YAMLs para variar o raio (`g9-raio0`, `g9-raio2`, `g9-raio3`; o
+raio 1 é o próprio `g9-mesclagem`) e a segmentação (`g9-segmentacao`, `g9-paragrafo`). O
+`rodar.sh` agora copia o corpus, **ingere sozinho**, verifica se a base tem só o corpus do
+G9 e reingere quando a segmentação muda. Antes, a imagem Docker não tinha a pasta
+`experiments/`, então não havia como ingerir o corpus pelo script. O `avaliar.py` gera três
+tabelas e o arquivo `tabelas.md`.
+
+**e) Testes novos**: 16 testes, em `tests/test_ingestion.py`, `tests/test_modules.py` e
+`tests/test_config.py`. Um deles garante que todos os YAMLs `g9-*` usam os mesmos modelos e
+módulos, ou seja, que só muda o que está sendo estudado.
+
+## 3. Configurações (cada uma muda UMA coisa)
+
+| YAML | Raio | Mescla | Segmentador | Parágrafo | Compare com |
+| --- | --- | --- | --- | --- | --- |
+| `g9-referencia` (**baseline**) | 1 | não | v1 | não | — |
+| `g9-mesclagem` (**implementação**) | 1 | sim | v1 | não | referência |
+| `g9-raio0` | 0 | sim | v1 | não | mesclagem |
+| `g9-raio2` | 2 | sim | v1 | não | mesclagem |
+| `g9-raio3` | 3 | sim | v1 | não | mesclagem |
+| `g9-segmentacao` | 1 | sim | **v2** | não | mesclagem |
+| `g9-paragrafo` | 1 | sim | v2 | **sim** | segmentação |
+
+Todos usam só o Embedding como recuperador (`embeddinggemma:300m`), `llama3.2:3b`,
+`top_k: 5`, `temperature: 0` e `tagging_method: terms`.
+
+## 4. Como rodar o experimento (precisa de Ollama + Docker)
+
+```sh
+git checkout g9-sentence-window && git pull
+ollama pull llama3.2:3b
+ollama pull embeddinggemma:300m
+docker compose up --build -d --wait        # --build é obrigatório: a imagem precisa dos YAMLs novos
+bash experiments/g9/rodar.sh 1 principal   # só baseline x implementação (mais rápido)
+bash experiments/g9/rodar.sh 3             # tudo, 3 rodadas por pergunta
+uv run python experiments/g9/avaliar.py
+```
+
+A base precisa ter **só o corpus do G9**: o script para se encontrar outros documentos,
+por exemplo `examples/documents`. Os resultados ficam em `data/results/g9/`: envelopes
+JSON, YAMLs usados, `condicoes.txt` (commit, data, CPU, modelos), `metricas.csv` e
+`tabelas.md`. Coloquem `condicoes.txt` e `tabelas.md` no artigo ou na PR. A pasta
+`data/results/` é ignorada pelo Git.
+
+## 5. Métricas (pedido do enunciado)
+
+* **Original: recall@k por trecho.** Fração dos trechos relevantes do gabarito que estão no
+  campo `text` das evidências enviadas ao LLM. **O que deixa de captar:** ela olha só a sentença
+  recuperada, não a janela que o LLM realmente leu. Também dá o mesmo peso a uma frase
+  essencial e a uma frase de contexto. E ela **pune a mesclagem**: a evidência absorvida
+  some da lista, então o `text` dela deixa de contar, mesmo que a frase esteja no contexto.
+* **Modificada: cobertura ponderada do contexto.** Procura cada trecho do gabarito no
+  `context_text`, que é o que o LLM recebeu, e dá peso 2 a trecho essencial e peso 1 a
+  complementar: `soma dos pesos encontrados / soma de todos os pesos`.
+* Medidas de apoio: tamanho do contexto em caracteres, sentenças repetidas no contexto e
+  tempo do módulo, tirado do `trace`.
+* Perguntas sem resposta (N01, N02) ficam fora das médias. Para elas, olhem a resposta do LLM:
+  ele disse que não sabe, ou inventou?
+
+## 6. Pendências antes da entrega
+
+1. **Revisar o gabarito** (`perguntas_gabarito.yaml`): ele foi escrito com auxílio de IA
+   antes de qualquer execução. Leiam cada pergunta e trecho e troquem `status_revisao` para
+   `revisado`. O enunciado proíbe usar a saída do sistema como gabarito.
+2. **Rodar o experimento** numa máquina com Ollama (seção 4) e guardar `condicoes.txt` e
+   `tabelas.md`.
+3. **Abrir a PR** para o repositório do professor.
+4. **Artigo** de até 2 páginas, a partir do rascunho em `artigo_rascunho.md`, com a tabela real.
+5. **Seminário** de 5 minutos.
