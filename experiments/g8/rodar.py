@@ -163,11 +163,14 @@ def check_variants(variants: list[tuple[str, Settings]]) -> None:
     (base_name, base), *others = variants
     if base.modules["reranking"].enabled:
         raise SystemExit(f"{base_name} é o baseline: deixe modules.reranking desligado.")
+    strategies = {"R1": "lexical", "R2": "cross_encoder"}
     for name, settings in others:
         if without_reranking(settings) != without_reranking(base):
             raise SystemExit(f"{name} deve ser idêntico ao {base_name}, exceto pelo reranking.")
         if not settings.modules["reranking"].enabled:
             raise SystemExit(f"{name} deve ligar modules.reranking.")
+        if settings.reranking.strategy != strategies[name]:
+            raise SystemExit(f"{name} deve usar reranking.strategy={strategies[name]}.")
 
 
 def configure(settings: Settings, retriever: str, pool: int) -> Settings:
@@ -218,7 +221,8 @@ def evaluate_variant(
 ) -> list[dict[str, Any]]:
     """Roda cada pergunta pelo orquestrador e devolve um registro por pergunta."""
     pipeline = Pipeline(Services(settings, store, StubProviders()))
-    expected_status = "executed" if settings.modules["reranking"].enabled else "bypass"
+    reranking_enabled = settings.modules["reranking"].enabled
+    expected_status = "executed" if reranking_enabled else "bypass"
     records = []
     for question in questions:
         envelope, rerank_times, total_times = None, [], []
@@ -233,9 +237,7 @@ def evaluate_variant(
             rerank_times.append(step["duration_ms"])
             total_times.append(total_ms)
         ranking = envelope["evidence"]
-        if any("reranking" in item["scores"] for item in ranking) != (
-            expected_status == "executed"
-        ):
+        if any(("reranking" in item["scores"]) != reranking_enabled for item in ranking):
             raise SystemExit(f"{label['variant']}: scores['reranking'] não confere com o trace.")
         telemetry = envelope["attributes"].get("reranking") or {}
         record: dict[str, Any] = {
@@ -259,12 +261,17 @@ def evaluate_variant(
     return records
 
 
-def warm_up(settings: Settings, store: Any, question: str) -> float | None:
-    """Carrega o cross-encoder antes de medir; devolve o tempo de carga (load_ms)."""
+def warm_up(settings: Settings, store: Any, questions: list[Question]) -> float | None:
+    """Carrega o cross-encoder na primeira consulta que recupera candidatos."""
     if settings.reranking.strategy != "cross_encoder":
         return None
-    envelope, _ = run_question(Pipeline(Services(settings, store, StubProviders())), question)
-    return envelope["attributes"]["reranking"]["load_ms"]
+    pipeline = Pipeline(Services(settings, store, StubProviders()))
+    for question in questions:
+        envelope, _ = run_question(pipeline, question.pergunta)
+        telemetry = envelope["attributes"]["reranking"]
+        if telemetry["candidates"]:
+            return telemetry["load_ms"]
+    return None
 
 
 # --------------------------------------------------------------------------- resumo e tabelas
@@ -570,6 +577,14 @@ def git_commit() -> str | None:
         return None
 
 
+def manifest_path(path: Path) -> str:
+    """Registra caminhos internos a partir da raiz do repositório."""
+    resolved = path.resolve()
+    if resolved.is_relative_to(REPO_ROOT):
+        return str(resolved.relative_to(REPO_ROOT))
+    return str(path)
+
+
 # --------------------------------------------------------------------------- CLI
 
 
@@ -634,7 +649,7 @@ def main(argv: list[str] | None = None) -> int:
             ):
                 print(f"Carregando o cross-encoder {settings.reranking.model}...")
                 load_ms = warm_up(
-                    configure(settings, retrievers[0], main_pool), store, questions[0].pergunta
+                    configure(settings, retrievers[0], main_pool), store, questions
                 )
         for retriever in retrievers:
             for pool in pools:
@@ -669,9 +684,7 @@ def main(argv: list[str] | None = None) -> int:
         "database_name": args.database_name,
         "variants": {
             name: {
-                "config": str(path.relative_to(REPO_ROOT))
-                if path.resolve().is_relative_to(REPO_ROOT)
-                else str(path),
+                "config": manifest_path(path),
                 "reranking_enabled": settings.modules["reranking"].enabled,
                 "reranking": settings.reranking.model_dump(),
             }
@@ -686,9 +699,7 @@ def main(argv: list[str] | None = None) -> int:
         "ks": list(ks),
         "repeats": args.repeats,
         "generation": "stub (o LLM não é chamado)",
-        "gold": str(args.gold.relative_to(REPO_ROOT))
-        if args.gold.resolve().is_relative_to(REPO_ROOT)
-        else str(args.gold),
+        "gold": manifest_path(args.gold),
         "gold_sha256_lf": file_sha256_lf(args.gold),
         "questions": len(questions),
         "documents": len(ingested["documents"]),

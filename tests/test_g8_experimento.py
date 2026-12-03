@@ -100,6 +100,16 @@ def test_variant_that_changes_something_else_is_rejected(variants):
         rodar.check_variants(changed)
 
 
+@pytest.mark.parametrize(("variant", "strategy"), [("R1", "lexical"), ("R2", "cross_encoder")])
+def test_variant_rejects_the_other_reranking_strategy(variants, variant, strategy):
+    configs = dict(variants)
+    other = configs["R2" if variant == "R1" else "R1"]
+    configs[variant] = other
+
+    with pytest.raises(SystemExit, match=rf"{variant} .*{strategy}"):
+        rodar.check_variants(list(configs.items()))
+
+
 def test_baseline_with_reranking_is_rejected(variants):
     with pytest.raises(SystemExit, match="baseline"):
         rodar.check_variants([variants[1], variants[2]])
@@ -141,6 +151,56 @@ def test_evaluate_runs_the_real_pipeline_and_checks_the_trace(variants, fake_cro
     assert "first_rank" not in records["R2"][1]  # sem resposta: fora das métricas
     summary = rodar.summarize([r for rows in records.values() for r in rows], KS)
     assert summary["tfidf/12/R2"]["geral"]["hit@1"] == 1.0
+
+
+@pytest.mark.parametrize("variant", ["R1", "R2"])
+def test_evaluate_keeps_questions_without_candidates(variants, variant, monkeypatch):
+    settings = rodar.configure(dict(variants)[variant], "bm25", 12)
+    questions = [
+        rodar.Question(
+            id="Q1",
+            perfil="semantica",
+            pergunta="hiperônimo xintoísta",
+            responder=True,
+            documentos=["a.txt"],
+            trechos=[{"fonte": "a.txt", "trecho": "RAG recupera documentos relevantes"}],
+        ),
+        rodar.Question(id="N1", perfil="sem_resposta", pergunta="quasar", responder=False),
+    ]
+
+    def unexpected_load(*args):
+        pytest.fail("O cross-encoder não deve carregar para uma lista vazia.")
+
+    monkeypatch.setattr(reranking, "load_cross_encoder", unexpected_load)
+    answerable, unanswerable = rodar.evaluate_variant(
+        {"variant": variant}, settings, MemoryStore(), questions, KS, repeats=1
+    )
+
+    assert answerable["ranking"] == unanswerable["ranking"] == []
+    assert answerable["top1_score"] is unanswerable["top1_score"] is None
+    assert answerable["first_rank"] is None
+    assert answerable["recall@5"] == answerable["mrr"] == 0.0
+    assert "first_rank" not in unanswerable
+
+
+def test_warm_up_uses_the_first_question_with_candidates(variants, monkeypatch):
+    settings = rodar.configure(dict(variants)["R2"], "bm25", 12)
+    questions = [
+        rodar.Question(id="N1", perfil="sem_resposta", pergunta="quasar", responder=False),
+        rodar.Question(id="N2", perfil="sem_resposta", pergunta="BM25?", responder=False),
+    ]
+    loaded = []
+
+    def load_model(*args):
+        loaded.append(args)
+        return LengthCrossEncoder()
+
+    monkeypatch.setattr(reranking, "load_cross_encoder", load_model)
+
+    assert rodar.warm_up(settings, MemoryStore(), questions[:1]) is None
+    assert loaded == []
+    assert rodar.warm_up(settings, MemoryStore(), questions) is not None
+    assert len(loaded) == 1
 
 
 def test_wrong_trace_status_stops_the_experiment(variants, monkeypatch):
@@ -202,7 +262,8 @@ class CorpusStore:
         return deepcopy(self.chunks)
 
 
-def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch, fake_cross_encoder):
+@pytest.mark.parametrize("relative_paths", [False, True], ids=["defaults", "relative-paths"])
+def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch, fake_cross_encoder, relative_paths):
     monkeypatch.chdir(ROOT)
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
@@ -215,7 +276,13 @@ def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch, fake_cross_encod
     monkeypatch.setattr(rodar, "model_revision", lambda model: None)
     monkeypatch.setattr("rag_lab.storage.PostgresStore", CorpusStore)
 
-    assert rodar.main(["--out", str(tmp_path), "--repeats", "1", "--pools", "6", "12"]) == 0
+    args = ["--out", str(tmp_path), "--repeats", "1", "--pools", "6", "12"]
+    if relative_paths:
+        for name, path in rodar.DEFAULT_CONFIGS:
+            args += [f"--{name.lower()}", str(path.relative_to(ROOT))]
+        args += ["--gold", str(rodar.DEFAULT_GOLD.relative_to(ROOT))]
+
+    assert rodar.main(args) == 0
 
     (run_dir,) = tmp_path.iterdir()
     result = json.loads((run_dir / "resultado.json").read_text(encoding="utf-8"))
@@ -225,6 +292,9 @@ def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch, fake_cross_encod
     assert manifest["pools"] == [6, 12]
     assert manifest["retrievers"] == ["bm25", "tfidf"]
     assert manifest["variants"]["R2"]["reranking"]["strategy"] == "cross_encoder"
+    assert manifest["gold"] == "experiments/g7/perguntas_gabarito.yaml"
+    for name, path in rodar.DEFAULT_CONFIGS:
+        assert manifest["variants"][name]["config"] == str(path.relative_to(ROOT))
     assert len(result["summary"]) == 2 * 2 * 3  # recuperadores × listas × variantes
     tables = (run_dir / "tabelas.md").read_text(encoding="utf-8")
     for title in ("## T1", "## T4", "## T6", "## T7", "## T8"):
