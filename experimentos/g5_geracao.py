@@ -104,7 +104,7 @@ def check_citations(answer: str | None, evidence: list[dict], relevant: list[str
 
     return {
         "tem_citacao": bool(numbers),
-        "todas_validas": all(1 <= n <= len(evidence) for n in numbers),
+        "todas_validas": bool(numbers) and all(1 <= n <= len(evidence) for n in numbers),
         "precisao_documento": share(sum(evidence[n - 1]["source"] in docs for n in in_range)),
         "precisao_trecho": share(
             sum(

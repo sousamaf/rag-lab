@@ -1,6 +1,7 @@
 """G5: BM25 com parâmetros (k1, b), variantes de IDF e `min_idf` configuráveis em `modules.bm25`."""
 
 import math
+from itertools import islice
 
 from rank_bm25 import BM25Okapi
 
@@ -36,6 +37,22 @@ def bm25_options(services: Services) -> BM25Switch:
     return switch if isinstance(switch, BM25Switch) else BM25Switch(enabled=switch.enabled)
 
 
+def query_scores(model: BM25Okapi, terms: list[str]):
+    if model.k1 > 0 and (model.b < 1 or all(model.doc_len)):
+        return model.get_scores(terms)
+
+    scores = model.get_scores([])
+    if model.k1 == 0:
+        # Com k1=0, cada ocorrência na consulta soma o IDF do termo se ele aparece no trecho.
+        for index, frequencies in enumerate(model.doc_freqs):
+            scores[index] = sum(model.idf[term] for term in terms if term in frequencies)
+    else:
+        # Com b=1, atribui zero aos trechos sem tokens e conserva as estatísticas do corpus.
+        nonempty = [index for index, length in enumerate(model.doc_len) if length]
+        scores[nonempty] = model.get_batch_scores(terms, nonempty)
+    return scores
+
+
 class BM25:
     def run(self, payload: dict, services: Services) -> dict:
         options = bm25_options(services)
@@ -53,12 +70,14 @@ class BM25:
                     kept = [t for t in terms if model.idf.get(t, 0) >= options.min_idf]
                     ignored += len(terms) - len(kept)
                     terms = kept
-                scores = model.get_scores(terms)
+                scores = query_scores(model, terms)
+                ranked = (
+                    i for i in scores.argsort()[::-1] if math.isfinite(scores[i]) and scores[i] > 0
+                )
                 rankings.append(
                     [
                         Evidence(**chunks[i].model_dump(), score=float(scores[i]))
-                        for i in scores.argsort()[::-1][:limit]
-                        if scores[i] > 0
+                        for i in islice(ranked, limit)
                     ]
                 )
         result = add_ranking(payload, "bm25", rankings, limit)

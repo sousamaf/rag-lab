@@ -38,6 +38,23 @@ def test_evaluate_citations_out_of_bounds_and_missing():
     assert g5.check_citations("Algo [9].", EVIDENCE, ["a.txt:0"])["todas_validas"] is False
     none = g5.check_citations("Sem citação.", EVIDENCE, ["a.txt:0"])
     assert not none["tem_citacao"] and none["precisao_documento"] == 0.0
+    assert none["todas_validas"] is False
+
+
+def test_generation_rate_counts_only_answers_with_valid_citations():
+    records = [
+        {
+            "config": "cfg",
+            "question": questions()[0],
+            "envelope": {"answer": answer, "evidence": EVIDENCE},
+        }
+        for answer in ("Resposta [1].", "Resposta [1] e [9].", "Resposta sem citação.")
+    ]
+
+    [row] = g5.generation_rows(records)
+
+    assert row["respostas_com_citacao"] == 0.6667
+    assert row["citacoes_validas"] == 0.3333
 
 
 @pytest.mark.parametrize(

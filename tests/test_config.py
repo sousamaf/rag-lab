@@ -113,6 +113,42 @@ def test_invalid_hybrid_config_rejected(config_data, hybrid_cfg):
         Settings.model_validate(config_data)
 
 
+def test_decomposicao_defaults_reproduce_reference(config_data):
+    config_data["tagging_method"] = "llm"
+    config_data["modules"]["decomposicao"] = {"enabled": True}
+    options = Settings.model_validate(config_data).modules["decomposicao"]
+    assert (options.strategy, options.skip_simple) == ("reference", False)
+
+
+def test_decomposicao_options_survive_model_dump(config_data):
+    config_data["tagging_method"] = "llm"
+    config_data["modules"]["decomposicao"] = {
+        "enabled": True,
+        "strategy": "structured",
+        "skip_simple": True,
+    }
+    settings = Settings.model_validate(config_data)
+    restored = Settings.model_validate(settings.model_dump())
+    assert restored.modules["decomposicao"].skip_simple is True
+    assert restored.modules["decomposicao"].strategy == "structured"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"enabled": True, "unknown": 1},
+        {"enabled": True, "strategy": "magic"},
+        {"enabled": True, "skip_simple": "true", "strategy": "structured"},
+        {"enabled": True, "skip_simple": True},
+        {"enabled": True, "strategy": "reference", "skip_simple": True},
+    ],
+)
+def test_invalid_decomposicao_options_rejected(config_data, options):
+    config_data["modules"]["decomposicao"] = options
+    with pytest.raises(ValidationError):
+        Settings.model_validate(config_data)
+
+
 def test_bm25_options_have_defaults_and_are_validated(config_data):
     config_data["tagging_method"] = "llm"
     config_data["database_url"] = "postgresql://rag:rag@localhost/rag"
@@ -137,6 +173,11 @@ def test_bm25_options_survive_model_dump_roundtrip(config_data):
         "idf": "okapi",
         "min_idf": 1.2,
     }
+    config_data["modules"]["decomposicao"] = {
+        "enabled": False,
+        "strategy": "structured",
+        "skip_simple": True,
+    }
     settings = Settings.model_validate(config_data)
     dumped = settings.model_dump()
     assert dumped["modules"]["bm25"] == {
@@ -147,5 +188,7 @@ def test_bm25_options_survive_model_dump_roundtrip(config_data):
         "min_idf": 1.2,
     }
     assert dumped["modules"]["tfidf"] == {"enabled": False}
-    again = Settings.model_validate(dumped).modules["bm25"]
-    assert (again.k1, again.b, again.idf, again.min_idf) == (2.0, 0.1, "okapi", 1.2)
+    restored = Settings.model_validate(dumped)
+    bm25 = restored.modules["bm25"]
+    assert (bm25.k1, bm25.b, bm25.idf, bm25.min_idf) == (2.0, 0.1, "okapi", 1.2)
+    assert restored.modules["decomposicao"].model_dump() == config_data["modules"]["decomposicao"]

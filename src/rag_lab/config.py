@@ -70,6 +70,13 @@ class Switch(StrictModel):
     enabled: StrictBool
 
 
+class DecomposicaoSwitch(Switch):
+    """Os padrões reproduzem a referência: uma subpergunta por linha, sempre decompõe."""
+
+    strategy: Literal["reference", "structured"] = "reference"
+    skip_simple: StrictBool = False  # só com `structured`: pergunta simples não é decomposta
+
+
 class BM25Switch(Switch):
     """BM25 aceita parâmetros opcionais; os padrões reproduzem a referência (Lucene)."""
 
@@ -105,6 +112,14 @@ class Settings(StrictModel):
 
     @field_validator("modules", mode="before")
     @classmethod
+    def parse_decomposicao_options(cls, modules):
+        if isinstance(modules, dict) and isinstance(modules.get("decomposicao"), dict):
+            options = DecomposicaoSwitch.model_validate(modules["decomposicao"])
+            modules = {**modules, "decomposicao": options}
+        return modules
+
+    @field_validator("modules", mode="before")
+    @classmethod
     def parse_bm25_options(cls, modules):
         if isinstance(modules, dict) and isinstance(modules.get("bm25"), dict):
             modules = {**modules, "bm25": BM25Switch.model_validate(modules["bm25"])}
@@ -129,6 +144,13 @@ class Settings(StrictModel):
                     )
                 if sum(self.hybrid.weights.values()) <= 0:
                     raise ValueError("hybrid.weights exige ao menos um peso maior que zero.")
+        decomposicao = self.modules["decomposicao"]
+        if (
+            isinstance(decomposicao, DecomposicaoSwitch)
+            and decomposicao.skip_simple
+            and decomposicao.strategy != "structured"
+        ):
+            raise ValueError("skip_simple exige strategy 'structured'.")
         if self.modules["hyde"].enabled and not self.modules["embedding"].enabled:
             raise ValueError("HyDE exige Embedding ativo.")
         if self.pipeline.candidate_k < self.pipeline.top_k:

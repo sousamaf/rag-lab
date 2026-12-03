@@ -160,9 +160,10 @@ Mudar a ordem das evidências conta como mudança, mesmo sem alterar o conjunto.
 [g5_geracao.py](g5_geracao.py) executa o pipeline completo com o LLM do YAML para as configs
 `experimentos/g5-configs/baseline.yaml` e `ativo.yaml` e grava, em `data/results/g5/geracao/`:
 
-- **`geracao_citacoes`:** fração de respostas com citação `[n]`, citações com número válido (entre
-  1 e o número de evidências), precisão das fontes citadas por documento e por trecho, cobertura
-  das palavras dos fatos de `deve_conter` e recusas nas perguntas sem resposta.
+- **`geracao_citacoes`:** nas perguntas com resposta no gabarito, mede a fração de respostas com
+  citação `[n]` e a fração com pelo menos uma citação e todos os números válidos (entre `1` e o
+  número de evidências). Mede também a precisão das fontes citadas por documento e por trecho, a
+  cobertura das palavras dos fatos de `deve_conter` e as recusas nas perguntas sem resposta.
 - **`latencia_chamadas`:** mediana e p95 do tempo do BM25, da geração e total, e o número de
   chamadas ao chat e aos embeddings.
 - **`anotacao_humana.csv`:** as respostas com colunas vazias (`fiel_as_fontes`,

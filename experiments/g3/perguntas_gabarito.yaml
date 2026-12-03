@@ -1,0 +1,197 @@
+# Gabarito independente do experimento G3, preparado antes de executar o pipeline.
+# Cada rótulo de trecho usa arquivo:posição, com posições iniciando em zero.
+meta:
+  grupo: G3
+  dominio: Universidade Lúmen, inteiramente fictícia
+  corpus_dir: experiments/g3/corpus
+  status: fechado_apos_revisao_do_corpus
+  perfis: {literal: 5, semantica: 5, composta: 16, sem_resposta: 4}
+
+perguntas:
+  - id: L01
+    perfil: literal
+    pergunta: Qual é o último dia da matrícula regular do ciclo Âmbar na Universidade Lúmen?
+    partes: [["01_calendario_matricula.md:0"]]
+    relevantes: ["01_calendario_matricula.md:0"]
+    deve_conter: ["12 de março"]
+  - id: L02
+    perfil: literal
+    pergunta: Quantos créditos a tesouraria cobra pela matrícula tardia no ciclo Âmbar?
+    partes: [["02_trancamento_retorno.md:1"]]
+    relevantes: ["02_trancamento_retorno.md:1"]
+    deve_conter: ["40 créditos"]
+  - id: L03
+    perfil: literal
+    pergunta: Qual é a multa diária por devolver um livro físico atrasado na biblioteca?
+    partes: [["04_biblioteca.md:2"]]
+    relevantes: ["04_biblioteca.md:2"]
+    deve_conter: ["3 créditos por dia"]
+  - id: L04
+    perfil: literal
+    pergunta: Quantos estudantes podem participar de uma sessão no Laboratório Íris?
+    partes: [["05_laboratorios.md:1"]]
+    relevantes: ["05_laboratorios.md:1"]
+    deve_conter: ["24 estudantes"]
+  - id: L05
+    perfil: literal
+    pergunta: Qual é a nota final mínima para aprovação em uma disciplina da Universidade Lúmen?
+    partes: [["11_avaliacao_certificados.md:2"]]
+    relevantes: ["11_avaliacao_certificados.md:2"]
+    deve_conter: ["7 pontos"]
+
+  - id: S01
+    perfil: semantica
+    pergunta: Qual é a menor carga de prática profissional comprovada exigida para concluir o estágio curricular?
+    partes: [["06_estagios.md:0"]]
+    relevantes: ["06_estagios.md:0"]
+    deve_conter: ["120 horas"]
+  - id: S02
+    perfil: semantica
+    pergunta: Que comprovação de proficiência linguística o aluno precisa apresentar antes de estudar fora do país?
+    partes: [["07_mobilidade.md:2"]]
+    relevantes: ["07_mobilidade.md:2"]
+    deve_conter: ["certificado de idioma no nível B2"]
+  - id: S03
+    perfil: semantica
+    pergunta: Quão longe do campus deve morar a família do candidato ao alojamento estudantil?
+    partes: [["08_moradia.md:0"]]
+    relevantes: ["08_moradia.md:0"]
+    deve_conter: ["pelo menos 60 quilômetros"]
+  - id: S04
+    perfil: semantica
+    pergunta: Há uma alternativa de almoço sem produtos animais durante os dias letivos?
+    partes: [["09_restaurante.md:3"]]
+    relevantes: ["09_restaurante.md:3"]
+    deve_conter: ["opção sem ingredientes de origem animal em todos os dias de aula"]
+  - id: S05
+    perfil: semantica
+    pergunta: Em caso de chuva intensa, qual terminal a rota Campus Centro usa?
+    partes: [["10_transporte.md:3"]]
+    relevantes: ["10_transporte.md:3"]
+    deve_conter: ["terminal coberto da avenida das Palmeiras"]
+
+  - id: C01
+    perfil: composta
+    pergunta: No ciclo Âmbar, quando termina a matrícula regular e até quando o aluno pode pedir trancamento?
+    partes: [["01_calendario_matricula.md:0"], ["02_trancamento_retorno.md:0"]]
+    relevantes: ["01_calendario_matricula.md:0", "02_trancamento_retorno.md:0"]
+    deve_conter: ["matrícula regular até 12 de março", "trancamento até 25 de março"]
+  - id: C02
+    perfil: composta
+    pergunta: Um aluno perdeu a matrícula regular do ciclo Âmbar; até que dia pode se matricular tardiamente e quanto pagará?
+    partes: [["01_calendario_matricula.md:1"], ["02_trancamento_retorno.md:1"]]
+    relevantes: ["01_calendario_matricula.md:1", "02_trancamento_retorno.md:1"]
+    deve_conter: ["matrícula tardia até 18 de março", "taxa de 40 créditos"]
+  - id: C03
+    perfil: composta
+    pergunta: Para pedir apoio estudantil, qual é a pontuação mínima da bolsa Prisma e qual distância familiar mínima permite concorrer à residência?
+    partes: [["03_bolsa_prisma.md:0"], ["08_moradia.md:0"]]
+    relevantes: ["03_bolsa_prisma.md:0", "08_moradia.md:0"]
+    deve_conter: ["80 pontos para a bolsa Prisma", "60 quilômetros para a residência"]
+  - id: C04
+    perfil: composta
+    pergunta: No ciclo Âmbar, quando encerram as inscrições para a bolsa Prisma e para a residência estudantil?
+    partes: [["03_bolsa_prisma.md:1"], ["08_moradia.md:1"]]
+    relevantes: ["03_bolsa_prisma.md:1", "08_moradia.md:1"]
+    deve_conter: ["bolsa Prisma até 9 de março", "residência até 14 de março"]
+  - id: C05
+    perfil: composta
+    pergunta: Para planejar estudos na biblioteca e no Laboratório Íris, por quantos dias posso ficar com um livro físico e com que antecedência devo reservar bancada?
+    partes: [["04_biblioteca.md:0"], ["05_laboratorios.md:0"]]
+    relevantes: ["04_biblioteca.md:0", "05_laboratorios.md:0"]
+    deve_conter: ["empréstimo por 12 dias corridos", "reserva com pelo menos 48 horas de antecedência"]
+  - id: C06
+    perfil: composta
+    pergunta: Quantas vezes posso renovar um livro físico e a cada quantos dias preciso renovar o cartão de transporte universitário?
+    partes: [["04_biblioteca.md:1"], ["10_transporte.md:0"]]
+    relevantes: ["04_biblioteca.md:1", "10_transporte.md:0"]
+    deve_conter: ["livro renovado uma única vez", "cartão renovado a cada 30 dias"]
+  - id: C07
+    perfil: composta
+    pergunta: Se eu fizer estágio curricular e intercâmbio, qual é a carga mínima do estágio e a duração máxima do intercâmbio?
+    partes: [["06_estagios.md:0"], ["07_mobilidade.md:0"]]
+    relevantes: ["06_estagios.md:0", "07_mobilidade.md:0"]
+    deve_conter: ["estágio de pelo menos 120 horas", "intercâmbio de no máximo 90 dias consecutivos"]
+  - id: C08
+    perfil: composta
+    pergunta: Com que frequência devo entregar relatórios do estágio e em quantos dias úteis posso pedir revisão de uma nota publicada?
+    partes: [["06_estagios.md:1"], ["11_avaliacao_certificados.md:0"]]
+    relevantes: ["06_estagios.md:1", "11_avaliacao_certificados.md:0"]
+    deve_conter: ["relatório de estágio a cada 30 dias", "revisão de nota em até quatro dias úteis"]
+  - id: C09
+    perfil: composta
+    pergunta: Até que horas o restaurante serve almoço e a que horas sai o último ônibus da rota Campus Centro?
+    partes: [["09_restaurante.md:0"], ["10_transporte.md:1"]]
+    relevantes: ["09_restaurante.md:0", "10_transporte.md:1"]
+    deve_conter: ["almoço até 14 horas", "último ônibus às 19 horas"]
+  - id: C10
+    perfil: composta
+    pergunta: Quanto custa uma refeição principal comum no restaurante e quanto paga um beneficiário da bolsa Prisma?
+    partes: [["09_restaurante.md:1"], ["03_bolsa_prisma.md:2"]]
+    relevantes: ["09_restaurante.md:1", "03_bolsa_prisma.md:2"]
+    deve_conter: ["refeição comum por 7 créditos", "beneficiário da bolsa Prisma paga 2 créditos"]
+  - id: C11
+    perfil: composta
+    pergunta: Quantas vagas há por sessão no Laboratório Íris e quantas vagas a residência estudantil oferece no ciclo Âmbar?
+    partes: [["05_laboratorios.md:1"], ["08_moradia.md:2"]]
+    relevantes: ["05_laboratorios.md:1", "08_moradia.md:2"]
+    deve_conter: ["24 estudantes por sessão prática", "180 vagas na residência"]
+  - id: C12
+    perfil: composta
+    pergunta: Quem supervisiona o estágio curricular e quem aprova a participação no intercâmbio acadêmico?
+    partes: [["06_estagios.md:2"], ["07_mobilidade.md:1"]]
+    relevantes: ["06_estagios.md:2", "07_mobilidade.md:1"]
+    deve_conter: ["professor orientador supervisiona o estágio", "coordenação de mobilidade internacional aprova o intercâmbio"]
+  - id: C13
+    perfil: composta
+    pergunta: No ciclo Âmbar, até quando posso cancelar uma matrícula confirmada e quando o certificado digital de conclusão fica disponível?
+    partes: [["01_calendario_matricula.md:2", "01_calendario_matricula.md:3"], ["11_avaliacao_certificados.md:1"]]
+    relevantes: ["01_calendario_matricula.md:2", "01_calendario_matricula.md:3", "11_avaliacao_certificados.md:1"]
+    deve_conter: ["cancelamento até 22 de março, dois dias antes da primeira aula do ciclo Âmbar", "certificado cinco dias úteis após a homologação da última nota"]
+  - id: C14
+    perfil: composta
+    pergunta: Até quando o estudante pode pedir reativação depois do trancamento e qual nota mínima precisa alcançar para aprovação?
+    partes: [["02_trancamento_retorno.md:2"], ["11_avaliacao_certificados.md:2"]]
+    relevantes: ["02_trancamento_retorno.md:2", "11_avaliacao_certificados.md:2"]
+    deve_conter: ["reativação até 15 de abril", "nota final mínima de 7 pontos"]
+  - id: C15
+    perfil: composta
+    pergunta: Para evitar cobranças ao sair da universidade, até que dia devo cancelar o cartão de transporte e qual multa diária devo evitar ao devolver um livro?
+    partes: [["10_transporte.md:2"], ["04_biblioteca.md:2"]]
+    relevantes: ["10_transporte.md:2", "04_biblioteca.md:2"]
+    deve_conter: ["cancelar o cartão até o dia 20 para evitar a cobrança do mês seguinte", "multa de 3 créditos por dia de atraso"]
+  - id: C16
+    perfil: composta
+    pergunta: Para usar o Laboratório Íris e o restaurante, quanto dura o treinamento obrigatório de segurança e quanto custa a segunda via do cartão de acesso ao restaurante?
+    partes: [["05_laboratorios.md:2"], ["09_restaurante.md:2"]]
+    relevantes: ["05_laboratorios.md:2", "09_restaurante.md:2"]
+    deve_conter: ["treinamento de 35 minutos", "segunda via do cartão por 15 créditos"]
+
+  - id: N01
+    perfil: sem_resposta
+    subtipo: proxima_do_tema
+    pergunta: Qual é a taxa de inscrição para concorrer à bolsa Prisma?
+    partes: []
+    relevantes: []
+    deve_conter: ["Não é possível determinar pelo corpus se há taxa de inscrição para a bolsa Prisma nem seu valor"]
+  - id: N02
+    perfil: sem_resposta
+    subtipo: proxima_do_tema
+    pergunta: Quantas sessões de treinamento são obrigatórias para acessar o Laboratório Nuvem?
+    partes: []
+    relevantes: []
+    deve_conter: ["A base não informa quantas sessões de treinamento são obrigatórias para acessar o Laboratório Nuvem"]
+  - id: N03
+    perfil: sem_resposta
+    subtipo: fora_do_dominio
+    pergunta: Qual foi a temperatura média de Marte no último ano?
+    partes: []
+    relevantes: []
+    deve_conter: ["A base não contém dados sobre a temperatura de Marte"]
+  - id: N04
+    perfil: sem_resposta
+    subtipo: fora_do_dominio
+    pergunta: Qual é a receita de pão de fermentação natural usada em uma padaria de Lisboa?
+    partes: []
+    relevantes: []
+    deve_conter: ["A base não contém uma receita de pão"]
