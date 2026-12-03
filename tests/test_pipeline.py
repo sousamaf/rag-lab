@@ -1,4 +1,5 @@
 import json
+from unittest.mock import Mock
 
 import pytest
 from conftest import with_modules
@@ -50,6 +51,19 @@ def test_all_ten_modules_compose_and_hyde_is_not_evidence(services):
     assert "DOCUMENTO HIPOTÉTICO" not in services.providers.calls[-1][1]
     assert "hybrid" in result.evidence[0].scores
     assert "reranking" in result.evidence[0].scores
+
+
+@pytest.mark.parametrize("generated", ["", " \n\t ", "- **\n• *"])
+def test_hyde_rejects_empty_document_before_embedding(services, monkeypatch, generated):
+    services.settings = with_modules(services.settings, "hyde", "embedding")
+    monkeypatch.setattr(services.providers, "chat", Mock(return_value=generated))
+    embed = Mock(wraps=services.providers.embed)
+    monkeypatch.setattr(services.providers, "embed", embed)
+
+    with pytest.raises(RuntimeError, match="documento hipotético vazio"):
+        Pipeline(services).run(Envelope(question="Como funciona RAG?"))
+
+    embed.assert_not_called()
 
 
 @pytest.mark.parametrize("hybrid", [False, True])
@@ -157,3 +171,20 @@ def test_pipeline_without_hybrid_uses_round_robin_and_leaves_hybrid_bypassed(ser
     assert result.evidence
     assert "hybrid" not in result.evidence[0].scores
 
+
+
+def test_decomposicao_metrics_reach_response_and_disappear_on_bypass(services):
+    services.settings = with_modules(services.settings, "decomposicao", "embedding")
+    result = Pipeline(services).run(Envelope(question="RAG", attributes={"grupo": "G3"}))
+    payload = json.loads(result.model_dump_json())
+    assert payload["attributes"]["grupo"] == "G3"
+    assert payload["attributes"]["decomposicao"]["adicionadas"] == 2
+    assert payload["queries"][0] == "RAG"
+    assert [t["status"] for t in payload["trace"] if t["module"] == "decomposicao"] == ["executed"]
+
+    services.settings = with_modules(services.settings, "embedding")
+    bypassed = Pipeline(services).run(Envelope.model_validate(payload))
+    assert bypassed.attributes["grupo"] == "G3"
+    assert "decomposicao" not in bypassed.attributes
+    assert bypassed.queries == ["RAG"]
+    assert [t["status"] for t in bypassed.trace if t["module"] == "decomposicao"] == ["bypass"]
