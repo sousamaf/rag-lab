@@ -66,12 +66,12 @@ class MemoryStore:
             Evidence(**c.model_dump(), score=1 / (i + 1)) for i, c in enumerate(self.chunks[:limit])
         ]
 
-    def window(self, document_id, position, radius, paragraph=None):
-        return " ".join(
-            c.text
+    def window_chunks(self, document_id, start, end, *, paragraph=None):
+        return sorted(
+            (c.position, c.text)
             for c in self.chunks
             if c.document_id == document_id
-            and abs(c.position - position) <= radius
+            and start <= c.position <= end
             and (paragraph is None or c.metadata.get("paragraph") == paragraph)
         )
 

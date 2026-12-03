@@ -1,8 +1,30 @@
 """G9: expande cada sentença recuperada com suas vizinhas do MESMO documento."""
 
-from itertools import combinations
+from itertools import combinations, zip_longest
 
 from rag_lab.modules.base import Services
+
+WINDOW_NEIGHBORS = "_sentence_window_neighbors"
+
+
+def expand_within_budget(anchor: str, neighbors: dict, remaining: int) -> str:
+    """Acrescenta vizinhas inteiras por proximidade, mantendo a ordem documental."""
+    before, after = neighbors["before"], neighbors["after"]
+    selected: tuple[list[str], list[str]] = ([], [])
+    for distance, pair in enumerate(zip_longest(reversed(before), after)):
+        options = [
+            (len(text) + 1, side, text)
+            for side, text in enumerate(pair)
+            if text is not None and len(selected[side]) == distance
+        ]
+        if not options:
+            break
+        # À mesma distância, a menor deixa espaço para mais contexto.
+        for cost, side, text in sorted(options):
+            if cost <= remaining:
+                selected[side].append(text)
+                remaining -= cost
+    return " ".join([*reversed(selected[0]), anchor, *selected[1]])
 
 
 def paragraph_of(item: dict, respect_paragraphs: bool) -> int | None:
@@ -101,23 +123,22 @@ class SentenceWindow:
         plans = plan_windows(payload["evidence"], radius, merge, respect)
         for plan in plans:
             item = plan["item"]
-            # Só passa `paragraph` quando pedido: mantém a chamada antiga sem o recurso.
-            scope = {"paragraph": paragraph_of(item, True)} if respect else {}
-            if plan["absorbed"]:
-                texts = [
-                    services.store.window(item["document_id"], position, 0, **scope)
-                    for position in range(plan["start"], plan["end"] + 1)
-                ]
-                text = " ".join(t for t in texts if t)
-            else:
-                text = services.store.window(
-                    item["document_id"], item["position"], radius, **scope
-                )
-            if not text:
+            chunks = services.store.window_chunks(
+                item["document_id"],
+                plan["start"],
+                plan["end"],
+                paragraph=paragraph_of(item, respect),
+            )
+            if (item["position"], item["text"]) not in chunks:
                 raise RuntimeError(
-                    f"Sentence Window sem texto para {item['source']} (trecho {item['position']})."
+                    f"Sentence Window sem texto para a sentença recuperada de "
+                    f"{item['source']} (trecho {item['position']})."
                 )
-            item["context_text"] = text
+            item[WINDOW_NEIGHBORS] = {
+                "before": [text for position, text in chunks if position < item["position"]],
+                "after": [text for position, text in chunks if position > item["position"]],
+            }
+            item["context_text"] = " ".join(text for _, text in chunks)
         payload["evidence"] = [plan["item"] for plan in plans]
         metrics = window_metrics(payload["evidence"], radius, pipeline.top_k, respect)
         metrics["merge_overlaps"] = merge

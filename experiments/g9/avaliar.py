@@ -1,7 +1,7 @@
 """G9 · Sentence Window: métrica original e métrica modificada sobre os envelopes salvos.
 
 Uso, na raiz do repositório, depois de experiments/g9/rodar.sh:
-    uv run python experiments/g9/avaliar.py
+    uv run python experiments/g9/avaliar.py data/results/g9/run-XXXXXXXX
 
 Métrica original: recall@k por trecho.
     Fração dos trechos relevantes do gabarito que estão entre as evidências enviadas
@@ -22,6 +22,7 @@ Configurações sem resultados são omitidas.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 from collections import Counter
@@ -32,10 +33,6 @@ import yaml
 
 from rag_lab.ingestion import split_document
 
-ROOT = Path(__file__).resolve().parents[2]
-GABARITO = ROOT / "experiments/g9/perguntas_gabarito.yaml"
-CORPUS = ROOT / "experiments/g9/corpus"
-RESULTS = ROOT / "data/results/g9"
 TABELAS = {
     "Comparação principal (baseline x implementação)": ["g9-referencia", "g9-mesclagem"],
     "Variação do raio (com mesclagem)": ["g9-raio0", "g9-mesclagem", "g9-raio2", "g9-raio3"],
@@ -45,17 +42,19 @@ CONFIGS = list(dict.fromkeys(c for configs in TABELAS.values() for c in configs)
 PESO = {True: 2, False: 1}
 
 
-def config_of(config: str) -> dict:
+def config_of(results: Path, config: str) -> dict:
     """O YAML copiado junto dos resultados (o que foi de fato usado na execução)."""
-    return yaml.safe_load((RESULTS / f"{config}.yaml").read_text(encoding="utf-8"))
+    return yaml.safe_load((results / f"{config}.yaml").read_text(encoding="utf-8"))
 
 
-def corpus_sentences(splitter: str = "sentence-v1") -> list[str]:
+def corpus_sentences(corpus: Path, splitter: str, max_chars: int) -> list[str]:
     """Todas as sentenças do corpus, cortadas como na ingestão daquela configuração."""
     return [
         chunk.text
-        for path in sorted(CORPUS.glob("*.md"))
-        for chunk in split_document(path.name, path.read_text(encoding="utf-8"), 1000, splitter)
+        for path in sorted(corpus.glob("*.md"))
+        for chunk in split_document(
+            path.name, path.read_text(encoding="utf-8"), max_chars, splitter
+        )
     ]
 
 
@@ -87,17 +86,20 @@ def module_ms(envelope: dict) -> float:
     return next(t["duration_ms"] for t in envelope["trace"] if t["module"] == "sentence")
 
 
-def evaluate() -> list[dict]:
-    gabarito = yaml.safe_load(GABARITO.read_text(encoding="utf-8"))["perguntas"]
+def evaluate(results: Path) -> list[dict]:
+    gabarito_path = results / "perguntas_gabarito.yaml"
+    gabarito = yaml.safe_load(gabarito_path.read_text(encoding="utf-8"))["perguntas"]
     rows = []
     for config in CONFIGS:
-        if not (RESULTS / f"{config}.yaml").exists():
+        if not (results / f"{config}.yaml").exists():
             continue
-        settings = config_of(config)
+        settings = config_of(results, config)
         splitter = settings.get("sentence", {}).get("splitter", "sentence-v1")
-        sentences = corpus_sentences(splitter)
+        sentences = corpus_sentences(
+            results / "corpus", splitter, settings["pipeline"]["max_sentence_chars"]
+        )
         for question in gabarito:
-            for path in sorted((RESULTS / config).glob(f"{question['id']}-r*.json")):
+            for path in sorted((results / config).glob(f"{question['id']}-r*.json")):
                 envelope = json.loads(path.read_text(encoding="utf-8"))
                 evidence = envelope["evidence"]  # apenas as evidências enviadas ao LLM
                 trechos = question["trechos_relevantes"]
@@ -160,10 +162,17 @@ def summary(rows: list[dict], configs: list[str] = CONFIGS) -> str:
 
 
 def main() -> None:
-    rows = evaluate()
+    parser = argparse.ArgumentParser(description="Avalia uma execução concluída do G9.")
+    parser.add_argument(
+        "results", type=Path, help="Diretório informado por experiments/g9/rodar.sh"
+    )
+    results = parser.parse_args().results
+    if not (results / ".complete").is_file():
+        parser.error(f"{results} não é um diretório de execução concluída do G9.")
+    rows = evaluate(results)
     if not rows:
-        raise SystemExit(f"Nenhum resultado em {RESULTS}. Rode experiments/g9/rodar.sh antes.")
-    with (RESULTS / "metricas.csv").open("w", newline="", encoding="utf-8") as file:
+        parser.error(f"Nenhum resultado encontrado em {results}.")
+    with (results / "metricas.csv").open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
@@ -172,7 +181,7 @@ def main() -> None:
         for titulo, configs in TABELAS.items()
         if any(r["config"] in configs for r in rows)
     )
-    (RESULTS / "tabelas.md").write_text(tabelas + "\n", encoding="utf-8")
+    (results / "tabelas.md").write_text(tabelas + "\n", encoding="utf-8")
     print(tabelas)
     print("\nPor pergunta (rodada 1):")
     for r in rows:
@@ -182,8 +191,8 @@ def main() -> None:
                 f"cobertura={r['cobertura_ponderada']} repetidas={r['sentencas_repetidas']} "
                 f"mescladas={r['mescladas']} [{r['posicoes']}]"
             )
-    print(f"\nTabelas em Markdown: {RESULTS / 'tabelas.md'}")
-    print(f"Detalhes, com as respostas: {RESULTS / 'metricas.csv'}")
+    print(f"\nTabelas em Markdown: {results / 'tabelas.md'}")
+    print(f"Detalhes, com as respostas: {results / 'metricas.csv'}")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import pytest
 from conftest import with_modules
 
 from rag_lab.config import MODULE_ORDER
-from rag_lab.contracts import Envelope
+from rag_lab.contracts import Chunk, Envelope
 from rag_lab.pipeline import Pipeline
 
 
@@ -99,8 +99,9 @@ def test_sentence_window_metrics_reach_response_and_keep_other_attributes(servic
     assert payload["attributes"]["sentence_window"]["overlapping_pairs"] == 1
 
     services.settings = with_modules(services.settings, "embedding")
-    bypassed = Pipeline(services).run(Envelope(question="RAG"))
+    bypassed = Pipeline(services).run(result)
     assert "sentence_window" not in bypassed.attributes
+    assert bypassed.attributes["grupo"] == "G9"
 
 
 def test_context_budget_and_source_numbers_match(services):
@@ -111,6 +112,55 @@ def test_context_budget_and_source_numbers_match(services):
     for item in result.evidence:
         assert f"[{item.citation}] {item.source}" in result.context
         assert item.context_text in result.context
+
+
+@pytest.mark.parametrize("compression", [False, True])
+def test_sentence_budget_keeps_ranked_sources_and_nearest_whole_neighbors(services, compression):
+    modules = ["embedding", "sentence"]
+    if compression:
+        modules.append("compressao")
+    services.settings = with_modules(services.settings, *modules)
+    settings = services.settings
+    settings.sentence.merge_overlaps = True
+    settings.pipeline.candidate_k = 3
+    settings.pipeline.top_k = 2
+    settings.pipeline.max_context_chars = 100
+
+    anchors = ("Âncora prioritária.", "Outra fonte útil.")
+    near_left, near_right = "Frase vizinha longa.", "Frase breve."
+    services.store.chunks = [
+        Chunk(id="a", document_id="d1", source="a.md", position=3, text=anchors[0]),
+        Chunk(id="b", document_id="d1", source="a.md", position=1, text="x" * 110),
+        Chunk(id="c", document_id="d2", source="b.md", position=0, text=anchors[1]),
+        Chunk(id="l", document_id="d1", source="a.md", position=2, text=near_left),
+        Chunk(id="r", document_id="d1", source="a.md", position=4, text=near_right),
+    ]
+
+    result = Pipeline(services).run(Envelope(question="frase"))
+    assert [item.id for item in result.evidence] == ["a", "c"]
+    assert result.evidence[0].context_text == f"{anchors[0]} {near_right}"
+    assert result.evidence[1].context_text == anchors[1]
+    assert [item.citation for item in result.evidence] == [1, 2]
+    assert len(result.context) <= settings.pipeline.max_context_chars
+    assert result.context in services.providers.calls[-1][1]
+    assert "_sentence_window_neighbors" not in result.model_dump_json()
+
+
+def test_sentence_budget_starts_with_anchor_when_it_exceeds_entire_budget(services):
+    services.settings = with_modules(services.settings, "embedding", "sentence")
+    services.settings.pipeline.max_context_chars = 100
+    services.store.chunks = [
+        Chunk(id="a", document_id="d", source="a.md", position=1, text="Principal. " * 15),
+        Chunk(id="b", document_id="d", source="a.md", position=0, text="Vizinha anterior."),
+    ]
+
+    result = Pipeline(services).run(Envelope(question="Qual é a principal?"))
+    [evidence] = result.evidence
+    assert evidence.id == "a"
+    assert evidence.text.startswith(evidence.context_text)
+    assert evidence.context_text.startswith("Principal.")
+    assert "Vizinha" not in result.context
+    assert len(result.context) == 100
 
 
 def test_request_cannot_inject_retrieval_or_hyde(services):

@@ -65,12 +65,16 @@ repetidas mesmo com `merge_overlaps: true`. Num teste com raio 3, a janela de `0
 cresceu para o intervalo [0–8] e passou a cruzar a de `02:9` ([6–12]). Agora a mescla
 se repete até não sobrar nenhuma sobreposição. Teste: `test_sentence_window_merge_is_transitive`.
 
-**d) Experimento completo.** YAMLs para variar o raio (`g9-raio0`, `g9-raio2`, `g9-raio3`; o
-raio 1 é o próprio `g9-mesclagem`) e a segmentação (`g9-segmentacao`, `g9-paragrafo`). O
-`rodar.sh` agora copia o corpus, **ingere sozinho**, verifica se a base tem só o corpus do
-G9 e reingere quando a segmentação muda. Antes, a imagem Docker não tinha a pasta
-`experiments/`, então não havia como ingerir o corpus pelo script. O `avaliar.py` gera três
-tabelas e o arquivo `tabelas.md`.
+As janelas são lidas em uma única consulta por intervalo. Ao montar o contexto, o
+pipeline reserva primeiro as sentenças recuperadas em ordem do ranking, com seus
+cabeçalhos de citação. O espaço restante recebe sentenças vizinhas inteiras, por
+proximidade, mantendo a ordem do documento. Uma sentença que sozinha excede o
+orçamento disponível é cortada a partir do início.
+
+**d) Experimento.** Os YAMLs variam o raio e a segmentação. Cada chamada de
+`rodar.sh` cria um projeto Compose com volume PostgreSQL próprio e salva os
+resultados em um novo diretório. A mudança de segmentação reingere o corpus no
+banco daquela execução.
 
 **e) Testes novos**: 16 testes, em `tests/test_ingestion.py`, `tests/test_modules.py` e
 `tests/test_config.py`. Um deles garante que todos os YAMLs `g9-*` usam os mesmos modelos e
@@ -94,20 +98,17 @@ Todos usam só o Embedding como recuperador (`embeddinggemma:300m`), `llama3.2:3
 ## 4. Como rodar o experimento (precisa de Ollama + Docker)
 
 ```sh
-git checkout g9-sentence-window && git pull
 ollama pull llama3.2:3b
 ollama pull embeddinggemma:300m
-docker compose up --build -d --wait        # --build é obrigatório: a imagem precisa dos YAMLs novos
-bash experiments/g9/rodar.sh 1 principal   # só baseline x implementação (mais rápido)
-bash experiments/g9/rodar.sh 3             # tudo, 3 rodadas por pergunta
-uv run python experiments/g9/avaliar.py
+bash experiments/g9/rodar.sh 1 principal   # baseline e mesclagem
+bash experiments/g9/rodar.sh 3             # matriz completa, 3 rodadas por pergunta
+uv run python experiments/g9/avaliar.py data/results/g9/run-XXXXXXXX
 ```
 
-A base precisa ter **só o corpus do G9**: o script para se encontrar outros documentos,
-por exemplo `examples/documents`. Os resultados ficam em `data/results/g9/`: envelopes
-JSON, YAMLs usados, `condicoes.txt` (commit, data, CPU, modelos), `metricas.csv` e
-`tabelas.md`. Coloquem `condicoes.txt` e `tabelas.md` no artigo ou na PR. A pasta
-`data/results/` é ignorada pelo Git.
+Use o caminho que o coletor imprime ao concluir a execução escolhida. Cada pasta
+contém uma cópia do corpus, o gabarito, os YAMLs, os envelopes JSON e
+`condicoes.txt`. A avaliação grava `metricas.csv` e `tabelas.md` na mesma pasta.
+O coletor encerra seu projeto Compose e remove o volume PostgreSQL ao sair.
 
 ## 5. Métricas (pedido do enunciado)
 

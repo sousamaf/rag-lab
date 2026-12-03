@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import pytest
 from conftest import with_modules
 
@@ -352,7 +354,7 @@ def test_sentence_window_merge_keeps_documents_apart(services):
 
 
 def test_sentence_window_empty_window_fails_visibly(services):
-    services.store.window = lambda document_id, position, radius: ""
+    services.store.window_chunks = Mock(return_value=[])
     with pytest.raises(RuntimeError, match="sem texto"):
         run_window(services, [0], radius=1)
 
@@ -407,7 +409,7 @@ def test_sentence_window_respect_paragraphs_without_metadata_fails_visibly(servi
         run_window(services, [0], radius=1)
 
 
-def test_sentence_window_merge_is_transitive(services):
+def test_sentence_window_merge_is_transitive(services, monkeypatch):
     """Host que cresce ao absorver passa a cruzar janela criada antes: tudo vira uma janela.
 
     Ranking 0, 4, 2 com raio 1: [0-1] e [3-5] não se tocam; o 2 ([1-3]) cruza os dois.
@@ -419,7 +421,10 @@ def test_sentence_window_merge_is_transitive(services):
         for i in range(6)
     ]
     services.settings.sentence.merge_overlaps = True
+    read_window = Mock(wraps=services.store.window_chunks)
+    monkeypatch.setattr(services.store, "window_chunks", read_window)
     payload = window_payload(services, [0, 4, 2], radius=1)
+    read_window.assert_called_once_with("d1", 0, 5, paragraph=None)
     [item] = payload["evidence"]
     assert item["id"] == "s0"
     assert item["context_text"] == " ".join(f"Frase {i}." for i in range(6))

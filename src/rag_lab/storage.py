@@ -112,13 +112,23 @@ class PostgresStore:
     def window(
         self, document_id: str, position: int, radius: int, paragraph: int | None = None
     ) -> str:
-        # G9: com `paragraph`, só entram vizinhas do mesmo parágrafo (metadado do sentence-v2).
+        return " ".join(
+            text
+            for _, text in self.window_chunks(
+                document_id, position - radius, position + radius, paragraph=paragraph
+            )
+        )
+
+    def window_chunks(
+        self, document_id: str, start: int, end: int, *, paragraph: int | None = None
+    ) -> list[tuple[int, str]]:
+        """Lê um intervalo inclusivo em ordem documental, numa única consulta."""
         with self.connect() as connection:
             rows = connection.execute(
-                "SELECT text FROM rag_chunks WHERE document_id = %s "
+                "SELECT position, text FROM rag_chunks WHERE document_id = %s "
                 "AND position BETWEEN %s AND %s "
                 "AND (%s::int IS NULL OR (metadata->>'paragraph')::int = %s::int) "
                 "ORDER BY position",
-                (document_id, position - radius, position + radius, paragraph, paragraph),
+                (document_id, start, end, paragraph, paragraph),
             ).fetchall()
-        return " ".join(row["text"] for row in rows)
+        return [(row["position"], row["text"]) for row in rows]
