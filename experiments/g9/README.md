@@ -112,11 +112,14 @@ O coletor encerra seu projeto Compose e remove o volume PostgreSQL ao sair.
 
 ## 5. Métricas (pedido do enunciado)
 
-* **Original: recall@k por trecho.** Fração dos trechos relevantes do gabarito que estão no
-  campo `text` das evidências enviadas ao LLM. **O que deixa de captar:** ela olha só a sentença
-  recuperada, não a janela que o LLM realmente leu. Também dá o mesmo peso a uma frase
-  essencial e a uma frase de contexto. E ela **pune a mesclagem**: a evidência absorvida
-  some da lista, então o `text` dela deixa de contar, mesmo que a frase esteja no contexto.
+* **Original: recall@k por trecho.** Fração dos trechos relevantes do gabarito entre os
+  `top_k` primeiros candidatos da **busca** (`retrieval` do único recuperador ativo), antes
+  da janela. Por isso ela é igual em todas as configurações com a mesma segmentação: o
+  `avaliar.py` avisa ("ATENÇÃO") se não for, e para com erro se houver mais de um
+  recuperador ou o Reranking estiver ligado. **O que deixa de captar:** ela olha só a
+  sentença recuperada, não a janela que o LLM realmente leu, e dá o mesmo peso a uma frase
+  essencial e a uma frase de contexto. (Antes ela era medida nas evidências finais e punia a
+  mesclagem: a evidência absorvida saía da lista mesmo com a frase no contexto.)
 * **Modificada: cobertura ponderada do contexto.** Procura cada trecho do gabarito no
   `context_text`, que é o que o LLM recebeu, e dá peso 2 a trecho essencial e peso 1 a
   complementar: `soma dos pesos encontrados / soma de todos os pesos`.

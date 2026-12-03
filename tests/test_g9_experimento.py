@@ -38,6 +38,7 @@ def test_evaluator_reads_only_the_selected_run(evaluator, tmp_path, monkeypatch)
         )
         (directory / f"{config}.yaml").write_bytes((ROOT / f"config/{config}.yaml").read_bytes())
         envelope = {
+            "retrieval": {"embedding": []},
             "evidence": [],
             "trace": [{"module": "sentence", "duration_ms": 1}],
             "context": "",
@@ -60,3 +61,143 @@ def test_evaluator_reads_only_the_selected_run(evaluator, tmp_path, monkeypatch)
     (current / ".complete").unlink()
     with pytest.raises(SystemExit, match="2"):
         evaluator.main()
+
+
+# Ranking da L01 (embedding): as frases necessárias são 01:4, 01:5 e 01:6.
+L01_RANKING = ["01:6", "01:5", "01:4", "02:1", "01:8", "03:7", "02:2", "01:9"]
+SOURCES = {
+    "01": "01_emprestimos.md",
+    "02": "02_cadastro.md",
+    "03": "03_espacos.md",
+}
+
+
+def l01_candidates() -> list[dict]:
+    """Candidatos com o texto real do documento 01 e texto genérico nos demais."""
+    from rag_lab.ingestion import split_document
+
+    path = ROOT / "experiments/g9/corpus" / SOURCES["01"]
+    doc01 = {c.position: c.text for c in split_document(path.name, path.read_text(), 1000)}
+    return [
+        {
+            "id": key,
+            "source": SOURCES[key[:2]],
+            "position": int(key[3:]),
+            "text": doc01[int(key[3:])] if key[:2] == "01" else f"Trecho {key}.",
+        }
+        for key in L01_RANKING
+    ]
+
+
+def l01_envelope(evidence: list[dict], retrieval: dict | None = None) -> dict:
+    return {
+        "retrieval": retrieval or {"embedding": l01_candidates()},
+        "evidence": evidence,
+        "trace": [
+            {"module": "embedding", "status": "executed"},
+            {"module": "reranking", "status": "bypass"},
+            {"module": "sentence", "status": "executed", "duration_ms": 1.0},
+        ],
+        "context": "\n\n".join(item["context_text"] for item in evidence),
+        "attributes": {},
+        "answer": "Resposta.",
+    }
+
+
+def reference_evidence() -> list[dict]:
+    """Sem mesclagem: os 5 primeiros, cada um com a própria janela (aqui, só a âncora)."""
+    return [{**c, "context_text": c["text"]} for c in l01_candidates()[:5]]
+
+
+def merged_evidence() -> list[dict]:
+    """Com mesclagem: 01:5, 01:4 e 01:8 foram absorvidas pela 01:6 e saíram da lista."""
+    candidates = {c["id"]: c for c in l01_candidates()}
+    host = candidates["01:6"]
+    window = " ".join(candidates[k]["text"] for k in ("01:4", "01:5", "01:6", "01:8"))
+    return [{**host, "context_text": window}, {**candidates["02:1"], "context_text": "x"}]
+
+
+def write_run(directory, envelopes: dict[str, dict]):
+    """Diretório de execução concluída, com o corpus, o gabarito da L01 e os YAMLs reais."""
+    gabarito = yaml.safe_load((ROOT / "experiments/g9/perguntas_gabarito.yaml").read_text())
+    l01 = next(q for q in gabarito["perguntas"] if q["id"] == "L01")
+    (directory / "corpus").mkdir(parents=True)
+    for path in (ROOT / "experiments/g9/corpus").glob("*.md"):
+        (directory / "corpus" / path.name).write_bytes(path.read_bytes())
+    (directory / "perguntas_gabarito.yaml").write_text(
+        yaml.safe_dump({"perguntas": [l01]}, allow_unicode=True), encoding="utf-8"
+    )
+    for config, envelope in envelopes.items():
+        (directory / f"{config}.yaml").write_bytes((ROOT / f"config/{config}.yaml").read_bytes())
+        (directory / config).mkdir()
+        (directory / config / "L01-r1.json").write_text(json.dumps(envelope), encoding="utf-8")
+    (directory / ".complete").touch()
+    return l01
+
+
+def test_recall_measures_the_search_and_does_not_punish_merge(evaluator, tmp_path):
+    l01 = write_run(
+        tmp_path,
+        {
+            "g9-referencia": l01_envelope(reference_evidence()),
+            "g9-mesclagem": l01_envelope(merged_evidence()),
+        },
+    )
+    rows = {row["config"]: row for row in evaluator.evaluate(tmp_path)}
+
+    # O jeito antigo (frases no `text` das evidências finais) dava 1/3 com mesclagem.
+    trechos = [t for t in l01["trechos_relevantes"] if t["fonte"] == SOURCES["01"]]
+    assert evaluator.recall_at_k(trechos, merged_evidence()) == pytest.approx(1 / 3)
+
+    # Agora mede a busca: 3/3 nas duas configurações.
+    assert rows["g9-referencia"]["recall_at_k"] == 1.0
+    assert rows["g9-mesclagem"]["recall_at_k"] == 1.0
+    assert rows["g9-mesclagem"]["cobertura_ponderada"] >= rows["g9-referencia"][
+        "cobertura_ponderada"
+    ]
+    assert evaluator.recall_divergences(list(rows.values())) == []
+
+
+def test_recall_uses_only_top_k_of_the_search(evaluator):
+    envelope = l01_envelope(reference_evidence())
+    assert [c["id"] for c in evaluator.search_ranking(envelope, 2)] == ["01:6", "01:5"]
+
+
+def test_recall_stops_with_more_than_one_retriever(evaluator):
+    envelope = l01_envelope(
+        reference_evidence(), {"bm25": l01_candidates(), "embedding": l01_candidates()}
+    )
+    with pytest.raises(SystemExit, match="exatamente um recuperador.*bm25, embedding"):
+        evaluator.search_ranking(envelope, 5)
+    with pytest.raises(SystemExit, match="nenhum"):
+        evaluator.search_ranking({**envelope, "retrieval": {}}, 5)
+
+
+def test_recall_stops_when_reranking_changed_the_order(evaluator):
+    envelope = l01_envelope(reference_evidence())
+    envelope["trace"][1]["status"] = "executed"
+    with pytest.raises(SystemExit, match="Reranking"):
+        evaluator.search_ranking(envelope, 5)
+
+
+def test_recall_divergence_warns_only_within_the_same_segmentation(
+    evaluator, tmp_path, monkeypatch, capsys
+):
+    other_search = {"embedding": list(reversed(l01_candidates()))}
+    write_run(
+        tmp_path,
+        {
+            "g9-referencia": l01_envelope(reference_evidence()),
+            "g9-mesclagem": l01_envelope(merged_evidence(), other_search),
+            "g9-segmentacao": l01_envelope(merged_evidence(), other_search),
+        },
+    )
+    rows = evaluator.evaluate(tmp_path)
+    [warning] = evaluator.recall_divergences(rows)
+    assert "L01 rodada 1 (sentence-v1)" in warning
+    assert "g9-referencia" in warning and "g9-mesclagem" in warning
+    assert "g9-segmentacao" not in warning
+
+    monkeypatch.setattr(sys, "argv", ["avaliar.py", str(tmp_path)])
+    evaluator.main()
+    assert "ATENÇÃO: recall@k diferente para L01" in capsys.readouterr().err

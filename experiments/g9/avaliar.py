@@ -4,8 +4,10 @@ Uso, na raiz do repositório, depois de experiments/g9/rodar.sh:
     uv run python experiments/g9/avaliar.py data/results/g9/run-XXXXXXXX
 
 Métrica original: recall@k por trecho.
-    Fração dos trechos relevantes do gabarito que estão entre as evidências enviadas
-    ao LLM (campo "text" de cada evidência citada). Todos os trechos pesam igual.
+    Fração dos trechos relevantes do gabarito que estão entre os top_k primeiros
+    candidatos da BUSCA (envelope["retrieval"] do único recuperador ativo), antes da
+    janela. Mede o que a busca encontrou; por isso é igual em todas as configurações
+    com a mesma segmentação, e a mesclagem não a altera. Todos os trechos pesam igual.
 
 Métrica modificada: cobertura ponderada do contexto.
     Mede o que o LLM recebeu de fato (campo "context_text", com as vizinhas) e dá
@@ -25,7 +27,8 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-from collections import Counter
+import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import mean
 
@@ -66,8 +69,50 @@ def in_evidence(trecho: dict, evidence: list[dict], field: str) -> bool:
     )
 
 
-def recall_at_k(trechos: list[dict], evidence: list[dict]) -> float:
-    return sum(in_evidence(t, evidence, "text") for t in trechos) / len(trechos)
+def search_ranking(envelope: dict, top_k: int) -> list[dict]:
+    """Os top_k primeiros candidatos da busca, antes da janela e da mesclagem.
+
+    Exige exatamente um recuperador: com vários, não há uma ordem única e escolher um
+    em silêncio esconderia o problema. O Reranking reordena depois da busca, então a
+    ordem do retrieval deixaria de ser a ordem enviada ao LLM.
+    """
+    executed = {t["module"] for t in envelope["trace"] if t.get("status") == "executed"}
+    if "reranking" in executed:
+        raise SystemExit(
+            "recall@k do G9: o Reranking estava ligado; a ordem de retrieval não é a "
+            "ordem final. Desligue o Reranking nos YAMLs do G9."
+        )
+    retrievers = sorted(envelope.get("retrieval", {}))
+    if len(retrievers) != 1:
+        found = ", ".join(retrievers) or "nenhum"
+        raise SystemExit(
+            "recall@k do G9 precisa de exatamente um recuperador ativo no envelope; "
+            f"encontrado: {found}."
+        )
+    return envelope["retrieval"][retrievers[0]][:top_k]
+
+
+def recall_at_k(trechos: list[dict], ranking: list[dict]) -> float:
+    return sum(in_evidence(t, ranking, "text") for t in trechos) / len(trechos)
+
+
+def recall_divergences(rows: list[dict]) -> list[str]:
+    """Mesma pergunta, rodada e segmentação: o recall@k deve ser igual entre configurações.
+
+    A busca acontece antes da janela, então só a segmentação (que muda as sentenças da
+    base) ou o top_k podem alterá-la legitimamente.
+    """
+    groups: dict[tuple, dict[str, float]] = defaultdict(dict)
+    for row in rows:
+        if row["recall_at_k"] is not None:
+            key = (row["segmentador"], row["top_k"], row["id"], row["rodada"])
+            groups[key][row["config"]] = row["recall_at_k"]
+    return [
+        f"recall@k diferente para {question} rodada {rodada} ({segmentador}): "
+        + ", ".join(f"{config}={value}" for config, value in values.items())
+        for (segmentador, _, question, rodada), values in groups.items()
+        if len(set(values.values())) > 1
+    ]
 
 
 def weighted_context_coverage(trechos: list[dict], evidence: list[dict]) -> float:
@@ -102,19 +147,23 @@ def evaluate(results: Path) -> list[dict]:
             for path in sorted((results / config).glob(f"{question['id']}-r*.json")):
                 envelope = json.loads(path.read_text(encoding="utf-8"))
                 evidence = envelope["evidence"]  # apenas as evidências enviadas ao LLM
+                top_k = settings["pipeline"]["top_k"]
                 trechos = question["trechos_relevantes"]
                 rows.append(
                     {
                         "config": config,
                         "raio": settings["pipeline"]["sentence_radius"],
                         "segmentador": splitter,
+                        "top_k": top_k,
                         "id": question["id"],
                         "perfil": question["perfil"],
                         "rodada": path.stem.rsplit("-r", 1)[1],
                         "posicoes": " ".join(
                             f"{e['source'][:2]}:{e['position']}" for e in evidence
                         ),
-                        "recall_at_k": round(recall_at_k(trechos, evidence), 3)
+                        "recall_at_k": round(
+                            recall_at_k(trechos, search_ranking(envelope, top_k)), 3
+                        )
                         if trechos
                         else None,
                         "cobertura_ponderada": round(
@@ -191,6 +240,8 @@ def main() -> None:
                 f"cobertura={r['cobertura_ponderada']} repetidas={r['sentencas_repetidas']} "
                 f"mescladas={r['mescladas']} [{r['posicoes']}]"
             )
+    for warning in recall_divergences(rows):
+        print(f"ATENÇÃO: {warning}", file=sys.stderr)
     print(f"\nTabelas em Markdown: {results / 'tabelas.md'}")
     print(f"Detalhes, com as respostas: {results / 'metricas.csv'}")
 
