@@ -578,10 +578,13 @@ def git_commit() -> str | None:
 
 
 def manifest_path(path: Path) -> str:
-    """Registra caminhos internos a partir da raiz do repositório."""
+    """Registra caminhos internos a partir da raiz do repositório, sempre com `/`.
+
+    Assim o manifesto é o mesmo no Windows e no Linux.
+    """
     resolved = path.resolve()
     if resolved.is_relative_to(REPO_ROOT):
-        return str(resolved.relative_to(REPO_ROOT))
+        return resolved.relative_to(REPO_ROOT).as_posix()
     return str(path)
 
 

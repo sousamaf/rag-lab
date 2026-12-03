@@ -294,7 +294,8 @@ def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch, fake_cross_encod
     assert manifest["variants"]["R2"]["reranking"]["strategy"] == "cross_encoder"
     assert manifest["gold"] == "experiments/g7/perguntas_gabarito.yaml"
     for name, path in rodar.DEFAULT_CONFIGS:
-        assert manifest["variants"][name]["config"] == str(path.relative_to(ROOT))
+        # Sempre com `/`, também no Windows: o manifesto não depende do sistema.
+        assert manifest["variants"][name]["config"] == path.relative_to(ROOT).as_posix()
     assert len(result["summary"]) == 2 * 2 * 3  # recuperadores × listas × variantes
     tables = (run_dir / "tabelas.md").read_text(encoding="utf-8")
     for title in ("## T1", "## T4", "## T6", "## T7", "## T8"):
