@@ -1,7 +1,7 @@
 # G2 · HyDE — Experimento pergunta direta × documento hipotético
 
 - **Grupo:** G2 — HyDE (`src/rag_lab/modules/hyde.py`)
-- **Autores:** Iara Martins Ferro · Paulo Fernando Mourão Veras Filho · Yasmin Gothë
+- **Autores:** Iara Martins Ferro · Paulo Fernando Mourão Veras Filho
 - **Corpus e gabarito:** reaproveitados do G7 (Diego, Gabriel Alves e João Victor Póvoa),
   `experiments/g7/corpus/` e `experiments/g7/perguntas_gabarito.yaml`, licença
   **CC-BY-4.0**, como fizeram o G6 e o G8. Agradecemos ao G7 pelo material.
