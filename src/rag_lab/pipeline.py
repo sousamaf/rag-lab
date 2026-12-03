@@ -81,6 +81,7 @@ class Pipeline:
     def run(self, envelope: Envelope) -> Envelope:
         # Os campos de execução pertencem ao servidor; atributos extras do aluno são mantidos.
         payload = envelope.model_dump(mode="json")
+        payload["attributes"].pop("reranking", None)
         payload.update(
             queries=[envelope.question],
             retrieval={},

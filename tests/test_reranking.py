@@ -200,6 +200,20 @@ def test_pipeline_cites_the_reranked_source_first(services, fake_model):
     assert [t["status"] for t in result.trace if t["module"] == "reranking"] == ["executed"]
 
 
+def test_pipeline_discards_reranking_telemetry_on_bypass(services):
+    services.settings = with_modules(services.settings, "bm25")
+    envelope = Envelope(
+        question="RAG significados",
+        attributes={"reranking": {"strategy": "cross_encoder"}, "grupo": "G8"},
+    )
+
+    result = Pipeline(services).run(envelope)
+
+    assert "reranking" not in result.attributes
+    assert result.attributes["grupo"] == "G8"
+    assert [t["status"] for t in result.trace if t["module"] == "reranking"] == ["bypass"]
+
+
 def test_reranking_config_rejects_unknown_strategy_and_options(settings):
     with pytest.raises(ValidationError, match="reranking.strategy"):
         with_reranking(settings, strategy="llm")

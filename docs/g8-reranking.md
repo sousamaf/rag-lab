@@ -28,7 +28,7 @@ passagem, sobre poucos candidatos.
 uv sync --frozen --extra dev --extra rerank   # instala sentence-transformers + PyTorch
 ```
 
-No YAML (de preferência em `config/lab.local.yaml`):
+Em `config/lab.local.yaml`, criado a partir de `config/lab.yaml`, ajuste estas opções.
 
 ```yaml
 reranking:
@@ -41,9 +41,15 @@ modules:
   reranking: {enabled: true}
 ```
 
-Confira com `uv run rag-lab doctor`. Com o cross-encoder ativo, aparece a verificação
-`reranking_cross_encoder`: com `--offline`, ela só confere se a biblioteca está instalada;
-sem `--offline`, ela também carrega o modelo, o que pega um nome ou um `device` errado.
+Execute o diagnóstico com o YAML local.
+
+```sh
+uv run rag-lab --config config/lab.local.yaml doctor
+```
+
+Com o cross-encoder ativo, o diagnóstico exibe a verificação `reranking_cross_encoder` e
+carrega o modelo para detectar erros em `model` ou `device`. Para verificar apenas a
+instalação da biblioteca, acrescente `--offline`.
 No primeiro uso, o modelo é baixado do Hugging Face (cerca de 470 MB) e fica no cache
 local.
 
