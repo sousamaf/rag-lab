@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import platform
 import statistics
 import subprocess
@@ -121,10 +122,24 @@ def chunk_matches(chunk: dict[str, Any], snippet: dict[str, str]) -> bool:
     return bool(target) and target in normalize_text(chunk.get("text", ""))
 
 
+def position_weighted_recall(ranks, total: int, k: int) -> float:
+    """R_pos@k: recall ponderado pela posição (nDCG@k com relevância binária).
+
+    Cada trecho relevante encontrado na posição r <= k vale 1/log2(r + 1); a soma é dividida
+    pelo melhor valor possível para a pergunta (os min(total, k) primeiros lugares ocupados por
+    trechos relevantes). Vai de 0 a 1 e, ao contrário do recall@k, distingue um trecho na 1ª
+    posição de um na k-ésima: a ordem importa porque o pipeline corta o contexto pelo fim.
+    """
+    ideal = sum(1 / math.log2(i + 1) for i in range(1, min(total, k) + 1))
+    if not ideal:
+        return 0.0
+    return sum(1 / math.log2(r + 1) for r in ranks if r <= k) / ideal
+
+
 def ranking_metrics(
     ranking: list[dict[str, Any]], snippets: list[dict[str, str]], ks: tuple[int, ...]
 ) -> dict[str, Any]:
-    """recall@k por trecho, hit@1, MRR e posição do primeiro trecho relevante."""
+    """recall@k e R_pos@k por trecho, hit@1, MRR e posição do primeiro trecho relevante."""
     covered_at: dict[int, int] = {}
     for rank, chunk in enumerate(ranking, start=1):
         for index, snippet in enumerate(snippets):
@@ -136,6 +151,8 @@ def ranking_metrics(
         f"recall@{k}": (sum(1 for r in covered_at.values() if r <= k) / total) if total else 0.0
         for k in ks
     }
+    for k in ks:
+        metrics[f"rpos@{k}"] = position_weighted_recall(covered_at.values(), total, k)
     metrics["hit@1"] = 1.0 if first_rank == 1 else 0.0
     metrics["mrr"] = 1.0 / first_rank if first_rank else 0.0
     metrics["first_rank"] = first_rank
@@ -201,7 +218,7 @@ def summarize(records: list[dict[str, Any]], ks: tuple[int, ...]) -> dict[str, A
     for variant in dict.fromkeys(r["variant"] for r in records):
         rows = [r for r in records if r["variant"] == variant]
         answerable = [r for r in rows if r["responder"]]
-        metric_names = [f"recall@{k}" for k in ks] + ["hit@1", "mrr"]
+        metric_names = [f"recall@{k}" for k in ks] + [f"rpos@{k}" for k in ks] + ["hit@1", "mrr"]
         summary[variant] = {
             "geral": {m: _mean([r[m] for r in answerable]) for m in metric_names},
             "por_perfil": {
@@ -246,6 +263,17 @@ def markdown_tables(summary: dict[str, Any], ks: tuple[int, ...], records: list[
     lines += ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for k in ks:
         metric = f"recall@{k}"
+        b = summary[base]["geral"][metric]
+        row = [str(k), _fmt(b)]
+        for v in others:
+            value = summary[v]["geral"][metric]
+            row += [_fmt(value), _delta(value, b)]
+        lines.append("| " + " | ".join(row) + " |")
+
+    lines += ["", "## T1b · R_pos@k (métrica modificada: recall ponderado pela posição)", ""]
+    lines += ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    for k in ks:
+        metric = f"rpos@{k}"
         b = summary[base]["geral"][metric]
         row = [str(k), _fmt(b)]
         for v in others:
