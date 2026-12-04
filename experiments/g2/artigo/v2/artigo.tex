@@ -1,0 +1,217 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{charter}
+\usepackage[scaled=0.9]{helvet}
+\renewcommand{\ttdefault}{lmtt}
+\usepackage{amssymb,newunicodechar}
+\newunicodechar{Δ}{\ensuremath{\Delta}}
+\newunicodechar{−}{\ensuremath{-}}
+\newunicodechar{▲}{\ensuremath{\blacktriangle}}
+\usepackage[margin=1.55cm,top=1.35cm,bottom=1.5cm]{geometry}
+\usepackage{booktabs,array,graphicx,amsmath,microtype,xcolor,enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage[font=small,labelfont={sf,bf,color=acento},labelsep=period,skip=4pt]{caption}
+
+% Sem padrões de hifenização em português nesta instalação: sem hifenizar, com microtype.
+\hyphenpenalty=10000 \exhyphenpenalty=10000 \emergencystretch=1.2em
+\renewcommand{\figurename}{Figura}\renewcommand{\tablename}{Tabela}
+\definecolor{acento}{HTML}{1F5F99}
+\definecolor{suave}{HTML}{5C6670}
+\definecolor{fundo}{HTML}{EEF3F8}
+\hypersetup{colorlinks=true,urlcolor=acento,linkcolor=acento,citecolor=acento}
+\setlength{\columnsep}{0.6cm}
+\setlength{\parskip}{2.4pt}
+\setlength{\parindent}{0pt}
+\titleformat{\section}{\sffamily\bfseries\large\color{acento}}{\thesection}{0.5em}{}
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\newcommand{\lead}[1]{{\sffamily\bfseries\color{acento}#1}\ }
+\newcommand{\ndcg}{nDCG@5\textsubscript{g}}
+\newcommand{\prurl}{https://github.com/sousamaf/rag-lab/pull/27}
+\renewcommand{\arraystretch}{1.12}\setlength{\tabcolsep}{4.2pt}
+
+\begin{document}
+\twocolumn[{%
+  \begin{center}
+  {\sffamily\bfseries\LARGE\color{acento} HyDE no RAG Lab: o documento hipotético\\[1pt]melhora a ordem da busca vetorial?\par}
+  \vspace{6pt}
+  {\large Iara Martins Ferro \quad·\quad Paulo Fernando Mourão Veras Filho \quad·\quad Yasmin Gothë\par}
+  \vspace{2pt}
+  {\small\color{suave} Grupo G2 · Inteligência Artificial 2026/2 · Sistemas de Informação · UNITINS\par}
+  \vspace{1pt}
+  {\small Professor: Prof.\ Me.\ Marco Antonio Firmino de Sousa\par}
+  \vspace{1pt}
+  {\small Pull request: \href{\prurl}{\texttt{github.com/sousamaf/rag-lab/pull/27}} \quad·\quad Vídeo da execução: \href{https://youtu.be/JnqS0QfxtOM}{\texttt{youtu.be/JnqS0QfxtOM}}\par}
+  \vspace{5pt}
+  \colorbox{fundo}{\parbox{0.94\textwidth}{\small\vspace{3pt}%
+  \textsf{\textbf{\color{acento}Em uma frase.}} Em duas rodadas completas do experimento, o recall@5 diz que o HyDE ajuda e nunca atrapalha; o nDCG@5 graduado mostra que o ganho é real e estável nas perguntas compostas, mas que o HyDE piora a ordem em cinco perguntas e que, nas semânticas, o resultado depende da última frase que o LLM escreve.\vspace{3pt}}}
+  \end{center}
+  \vspace{4pt}}]
+
+\section{Introdução}
+
+\lead{O que é RAG?} Um sistema de geração aumentada por recuperação (RAG) responde a uma
+pergunta em duas etapas. Primeiro, recupera de uma base de documentos os trechos mais
+relacionados à pergunta, por exemplo comparando vetores de \emph{embeddings} por cosseno.
+Depois, entrega esses trechos numerados a um modelo de linguagem (LLM), que redige a
+resposta citando as fontes~\cite{lewis2020}. A qualidade da resposta depende de a recuperação colocar os
+trechos certos, e nas primeiras posições, dentro do contexto enviado ao LLM.
+
+\lead{Qual é o propósito do módulo?} O HyDE (\emph{Hypothetical Document Embeddings})~\cite{gao2023}
+atua na \emph{preparação da consulta}, antes da recuperação. Ele parte de uma observação:
+uma pergunta curta e um trecho de documento têm formas diferentes, e seus vetores podem
+ficar distantes mesmo quando o trecho responde à pergunta. O módulo reformula a busca
+escrevendo um ``documento'' com a forma da resposta, para que a busca compare documento
+com documento.
+
+\lead{Como o módulo funciona?} A entrada é a pergunta do envelope JSON. O módulo pede ao
+LLM um parágrafo de 2 a 3 frases que responderia à pergunta, remove marcadores de lista e
+negrito, limita o texto a 600 caracteres e o grava em \texttt{attributes.hyde}; se o texto
+vier vazio, a execução falha de forma visível. O documento nunca vira evidência: só o
+módulo Embedding o lê, vetoriza sem prefixo de consulta e faz uma segunda busca. Os dois
+rankings, o da pergunta e o do documento, são unidos guardando o maior cosseno de cada
+trecho. Saída: o mesmo envelope com \texttt{attributes.hyde}, ao custo de uma chamada ao
+LLM e uma vetorização a mais por consulta.
+
+\lead{Qual é o problema investigado?} O documento hipotético é escrito por um LLM que
+não conhece a base: ele pode acertar a forma e errar os fatos. Se os fatos inventados se
+parecerem com trechos distratores, o HyDE pode trazer o trecho certo para o top-$k$, mas em
+pior posição. Daí a pergunta do experimento: \emph{somar o documento hipotético à busca
+vetorial coloca os trechos essenciais mais perto do topo do que buscar só com a pergunta?}
+
+\section{Experimentos}
+
+\lead{Execução.} Usamos o corpus fictício do G7 no RAG Lab~\cite{raglab} (12 documentos, 135 trechos, licença
+CC-BY-4.0) e seu gabarito de 24 perguntas: 6 literais, 6 semânticas, 6 compostas e 6 sem
+resposta na base. Cada pergunta passou pelo orquestrador real do laboratório
+(\texttt{Pipeline.run}) com \texttt{llama3.2:3b} a temperatura 0,
+\texttt{embeddinggemma:300m} e \texttt{candidate\_k}${}=12$; a geração final virou um
+\emph{stub}, pois medimos a recuperação. O experimento completo foi executado
+\textbf{duas vezes}, com 3 repetições por pergunta em cada uma: a rodada~1 no commit
+\texttt{4e97ff3} e a rodada~2 no \texttt{99bc986}, que só acrescenta documentação e
+resultados. O trace confirmou o HyDE em \emph{bypass} em todas as consultas do baseline e
+\emph{executed} em todas do HyDE. Script: \texttt{experiments/g2/rodar.py}.
+
+\lead{Configurações.} \emph{B0 (baseline)}: só o Embedding, buscando com a pergunta.
+\emph{H1}: HyDE ativo, buscando com a pergunta e com o documento hipotético. Os dois YAMLs
+(\texttt{experiments/g2/configs/}) diferem apenas em \texttt{modules.hyde}.
+
+\lead{Métrica original.} recall@5 por trecho: fração dos trechos relevantes do gabarito
+entre os 5 primeiros. Mede se a evidência chega ao contexto, mas trata todos os trechos
+como iguais e ignora a ordem dentro do top-5, embora no pipeline as fontes sejam numeradas
+pela ordem, o orçamento de contexto corte do fim e um LLM de 3B se apoie mais nas
+primeiras.
+
+\lead{Métrica modificada.} \ndcg, o nDCG~\cite{jarvelin2002} com ganho graduado: um trecho relevante na posição $p\le5$
+soma
+\[
+  \frac{g}{\log_2(p+1)},\qquad g=\begin{cases}2 & \text{se essencial no gabarito}\\ 1 & \text{se complementar}\end{cases}
+\]
+e o total é dividido pelo valor do ranking ideal (0 a 1). O trecho essencial vale mais, e
+vale mais quanto mais alto estiver.
+
+\begin{table}[t]
+\centering\small
+\caption{Médias das 18 perguntas com resposta (3 repetições por rodada). Perguntas em que só o nDCG muda: 9 (7 pioram) na rodada 1 e 7 (5 pioram) na rodada 2. Tempo mediano de HyDE + Embedding por consulta: B0 0,07 s; H1 4,5 s e 3,3 s.}
+\label{tab:principal}
+\begin{tabular}{@{}l cc cc@{}}
+\toprule
+ & \multicolumn{2}{c}{\sffamily Rodada 1} & \multicolumn{2}{c}{\sffamily Rodada 2}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Configuração & recall@5 & \ndcg & recall@5 & \ndcg\\
+\midrule
+B0: pergunta      & 0,954 & 0,867 & 0,954 & 0,867\\
+H1: + HyDE        & 0,981 & 0,871 & 1,000 & 0,907\\
+\midrule
+\textbf{Δ H1 − B0} & \textbf{+0,028} & \textbf{+0,004} & \textbf{+0,046} & \textbf{+0,040}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_delta_por_pergunta.pdf}
+\caption{Variação do \ndcg\ (H1 − B0) em cada pergunta com resposta, nas duas rodadas.
+Barras sem ▲ mudam a ordem sem mudar o recall@5: a métrica original não as enxerga.
+Só S01 e S06 trocam de resultado entre as rodadas.}
+\label{fig:delta}
+\end{figure*}
+
+\lead{Resultados.} Pela métrica original (Tabela~\ref{tab:principal}), o HyDE parece
+ajudar nas duas rodadas: o recall@5 sobe e nenhuma pergunta piora. Esse ganho vem de
+C04, cujo segundo trecho essencial sai de fora do top-5 para a 1ª posição, e, só na
+rodada~2, de S01. Pela métrica modificada, a leitura muda. A Figura~\ref{fig:delta} mostra
+que 16 das 18 perguntas repetem o resultado nas duas rodadas: o HyDE melhora a ordem em
+C03, C04 e S02, mas \textbf{piora em L03, L04, S03, S04 e S05}, sempre com o recall
+parado. A diferença entre as médias das rodadas (+0,004 e +0,040) vem só de S01 e S06.
+Por perfil (Figura~\ref{fig:perfil}), o ganho das compostas é estável (+0,105 e +0,098),
+as literais quase não mudam e as semânticas trocam de sinal (−0,087 e +0,033).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_perfil.pdf}
+\caption{\ndcg\ médio por perfil de pergunta.}
+\label{fig:perfil}
+\end{figure}
+
+\lead{Exemplo (S06).} ``Por qual motivo as equipes de teste são impedidas de adotar os
+próprios textos produzidos pelo assistente automatizado como padrão de resposta
+correta?'' No B0, o trecho essencial (norma POL-AUD-03) está em 1º. Nas duas rodadas, o
+LLM, sem conhecer a norma, escreveu o mesmo início: os textos ``podem não ser
+perfeitamente precisos'' e podem violar direitos autorais. Só a última frase mudou. Na
+rodada~1, ela insistiu em textos ``gerados por um algoritmo'', e o cosseno de um distrator,
+justamente o trecho sobre o ``módulo de geração de documento hipotético'', subiu de 0,401
+para 0,506 e passou o essencial (Tabela~\ref{tab:s06}): recall@5 = 1,00, mas
+\ndcg\ = 0,63. Na rodada~2, a frase final falou em ``criar seus próprios padrões de
+resposta'', o distrator ficou em 0,450 e a ordem do B0 se manteve (\ndcg\ = 1,00). O
+recall@5 não distingue os dois casos; a métrica modificada, sim. Na C04 ocorre o inverso: o
+documento errou o fato (``coordenadas dos vetores'' em vez de SHA-256), mas repetiu a
+abertura do trecho essencial e o trouxe para o 1º lugar. O HyDE ajuda pela forma, não pelo
+conteúdo.
+
+\begin{table}[t]
+\centering\small
+\caption{S06: top-3 da busca vetorial (trecho e cosseno), repetição 1. Em negrito, o
+trecho essencial. \emph{aud} = 08\_auditoria; \emph{dep} = 11\_deploy.}
+\label{tab:s06}
+\begin{tabular}{@{}c ccc@{}}
+\toprule
+Pos. & B0 & H1 · rodada 1 & H1 · rodada 2\\
+\midrule
+1 & \textbf{aud·7 (0,472)} & dep·6 (0,506) & \textbf{aud·7 (0,472)}\\
+2 & aud·10 (0,430) & \textbf{aud·7 (0,472)} & dep·6 (0,450)\\
+3 & dep·6 (0,401) & aud·10 (0,430) & aud·10 (0,438)\\
+\midrule
+\ndcg & 1,00 & 0,63 & 1,00\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\lead{Outros dados.} Cerca de metade do top-5 do H1 (0,50 e 0,53) teve o cosseno vindo
+do documento, não da pergunta. Nas perguntas sem resposta, o score do 1º resultado não
+mudou (0,428): o HyDE não aumenta a falsa confiança. Mesmo com temperatura 0 e o mesmo
+modelo, 14 e 10 das 24 perguntas geraram documentos diferentes entre repetições, e em 10
+delas nenhum documento da rodada~2 repetiu um da rodada~1.
+
+\lead{Conclusão.} Neste corpus, com um LLM de 3B, o HyDE compensa nas perguntas
+compostas, em que a forma do documento puxa o trecho que faltava. Nas demais, piora a
+ordem com frequência e, nas semânticas, o efeito depende das palavras que o LLM escolhe,
+ao custo de 3 a 4,5 s por consulta. A métrica modificada mudou a leitura: de ``ajuda e
+nunca atrapalha'' para ``ajuda nas compostas, piora a ordem em cinco perguntas e é
+instável nas semânticas''.
+
+\lead{Limitação.} O corpus é pequeno (18 perguntas com resposta; uma única pergunta move
+o \ndcg\ médio em até 0,03), um só LLM gerou os documentos e foram apenas duas rodadas.
+Com só 2 dos 45 trechos complementares, o \ndcg\ depende mais do desconto por posição que
+do peso por essencialidade. A resposta final não foi avaliada.
+
+\renewcommand{\refname}{Referências}
+\titleformat{\section}{\sffamily\bfseries\large\color{acento}}{}{0pt}{}
+\begin{thebibliography}{9}\footnotesize\setlength{\itemsep}{1pt}
+\bibitem{lewis2020} LEWIS, P. \textit{et al.} Retrieval-augmented generation for knowledge-intensive NLP tasks. \textit{In}: ADVANCES IN NEURAL INFORMATION PROCESSING SYSTEMS, 33., 2020. \textit{Proceedings} [...]. Curran Associates, 2020. p. 9459--9474.
+\bibitem{gao2023} GAO, L.; MA, X.; LIN, J.; CALLAN, J. Precise zero-shot dense retrieval without relevance labels. \textit{In}: ANNUAL MEETING OF THE ASSOCIATION FOR COMPUTATIONAL LINGUISTICS, 61., 2023, Toronto. \textit{Proceedings} [...]. ACL, 2023. p. 1762--1777. DOI: 10.18653/v1/2023.acl-long.99.
+\bibitem{jarvelin2002} JÄRVELIN, K.; KEKÄLÄINEN, J. Cumulated gain-based evaluation of IR techniques. \textit{ACM Transactions on Information Systems}, v. 20, n. 4, p. 422--446, 2002.
+\bibitem{raglab} RAG LAB: laboratório de geração aumentada por recuperação. GitHub, 2026. Disponível em: \url{https://github.com/sousamaf/rag-lab}. Acesso em: 4 dez. 2026.
+\end{thebibliography}
+\end{document}

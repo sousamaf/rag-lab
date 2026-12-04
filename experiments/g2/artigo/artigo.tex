@@ -1,0 +1,160 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazilian]{babel}
+\usepackage{lmodern}
+\usepackage[margin=1.6cm,top=1.5cm,bottom=1.6cm]{geometry}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\setlength{\columnsep}{0.55cm}
+\titlespacing*{\section}{0pt}{6pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\setlist{nosep,leftmargin=1.1em}
+\setlength{\parskip}{2pt}
+
+% Link da pull request: troque pela URL definitiva depois de abrir a PR.
+\newcommand{\prurl}{https://github.com/sousamaf/rag-lab/pull/27}
+
+\title{\vspace{-0.9cm}\textbf{HyDE no RAG Lab: o documento hipotético melhora a ordem da busca vetorial?}}
+\author{Iara Martins Ferro \and Paulo Fernando Mourão Veras Filho \and Yasmin Gothë\\
+\small Grupo G2 · Inteligência Artificial 2026/2 · UNITINS\\
+\small Pull request: \url{\prurl}}
+\date{\vspace{-0.9cm}}
+
+\begin{document}
+\maketitle
+
+\section{Introdução}
+
+\textbf{O que é RAG?} Um sistema de geração aumentada por recuperação (RAG) responde a uma
+pergunta em duas etapas. Primeiro, recupera de uma base de documentos os trechos mais
+relacionados à pergunta, por exemplo comparando vetores de \emph{embeddings} por cosseno.
+Depois, entrega esses trechos numerados a um modelo de linguagem (LLM), que redige a
+resposta citando as fontes. A qualidade da resposta depende de a recuperação colocar os
+trechos certos, e nas primeiras posições, dentro do contexto enviado ao LLM.
+
+\textbf{Qual é o propósito do módulo?} O HyDE (\emph{Hypothetical Document Embeddings})
+atua na \emph{preparação da consulta}, antes da recuperação. Ele parte de uma observação:
+uma pergunta curta e um trecho de documento têm formas diferentes, e seus vetores podem
+ficar distantes mesmo quando o trecho responde à pergunta. O módulo reformula a busca
+escrevendo um ``documento'' com a forma da resposta, para que a busca compare documento
+com documento.
+
+\textbf{Como o módulo funciona?} A entrada é a pergunta do envelope JSON. O módulo pede ao
+LLM um parágrafo de 2 a 3 frases que responderia à pergunta, remove marcadores de lista e
+negrito, limita o texto a 600 caracteres e o grava em \texttt{attributes.hyde}; se o texto
+vier vazio, a execução falha de forma visível. O documento nunca vira evidência: só o
+módulo Embedding o lê, vetoriza sem prefixo de consulta e faz uma segunda busca. Os dois
+rankings, o da pergunta e o do documento, são unidos guardando o maior cosseno de cada
+trecho. Saída: o mesmo envelope com \texttt{attributes.hyde}, ao custo de uma chamada ao
+LLM e uma vetorização a mais por consulta.
+
+\textbf{Qual é o problema investigado?} O documento hipotético é escrito por um LLM que
+não conhece a base: ele pode acertar a forma e errar os fatos. Se os fatos inventados se
+parecerem com trechos distratores, o HyDE pode trazer o trecho certo para o top-$k$, mas em
+pior posição. Daí a pergunta do experimento: \emph{somar o documento hipotético à busca
+vetorial coloca os trechos essenciais mais perto do topo do que buscar só com a pergunta?}
+
+\section{Experimentos}
+
+\textbf{Execução.} Usamos o corpus fictício do G7 (12 documentos, 135 trechos, licença
+CC-BY-4.0) e seu gabarito de 24 perguntas: 6 literais, 6 semânticas, 6 compostas e 6 sem
+resposta na base. Cada pergunta passou pelo orquestrador real do laboratório
+(\texttt{Pipeline.run}) três vezes por configuração, com \texttt{llama3.2:3b} a temperatura
+0, \texttt{embeddinggemma:300m} e \texttt{candidate\_k}${}=12$. A geração final foi
+trocada por um stub, pois medimos a recuperação. O trace confirmou o HyDE em
+\emph{bypass} em todas as consultas do baseline e \emph{executed} em todas do HyDE.
+Commit \texttt{4e97ff3}; YAMLs \texttt{experiments/g2/configs/}.
+
+\textbf{Configurações.} \emph{B0 (baseline)}: só o Embedding, buscando com a pergunta.
+\emph{H1}: HyDE ativo, buscando com a pergunta e com o documento hipotético. Os dois YAMLs
+diferem apenas em \texttt{modules.hyde}.
+
+\textbf{Métrica original.} recall@5 por trecho: fração dos trechos relevantes do gabarito
+entre os 5 primeiros. Mede se a evidência chega ao contexto, mas trata todos os trechos
+como iguais e ignora a ordem dentro do top-5, embora no nosso pipeline as fontes sejam
+numeradas pela ordem, o orçamento de contexto corte do fim e um LLM de 3B se apoie mais
+nas primeiras.
+
+\textbf{Métrica modificada.} nDCG@5 graduado: um trecho relevante na posição $p\le5$ soma
+$g/\log_2(p+1)$, com $g=2$ se o gabarito o marca como essencial e $g=1$ se complementar; o
+total é dividido pelo valor do ranking ideal. Assim, o trecho essencial vale mais e vale
+mais quanto mais alto estiver.
+
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\caption{Médias das 18 perguntas com resposta (3 repetições). nDCG@5$^g$: métrica
+modificada; ms: tempo mediano de HyDE + Embedding por consulta.}
+\label{tab:res}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Configuração & recall@5 & nDCG@5$^g$ & MRR & ms\\
+\midrule
+B0: pergunta       & 0,954 & 0,867 & 0,889 & 71\\
+H1: + HyDE         & \textbf{0,981} & 0,871 & 0,898 & 4\,480\\
+$\Delta$ H1$-$B0   & +0,028 & +0,004 & +0,009 & +4\,410\\
+\midrule
+\multicolumn{5}{@{}l}{\emph{nDCG@5$^g$ por perfil (B0 $\rightarrow$ H1)}}\\
+\multicolumn{5}{@{}l}{literal: 0,928 $\rightarrow$ 0,922}\\
+\multicolumn{5}{@{}l}{semântica: 0,799 $\rightarrow$ \textbf{0,712} ($-$0,087)}\\
+\multicolumn{5}{@{}l}{composta: 0,873 $\rightarrow$ \textbf{0,978} (+0,105)}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Resultados.} Pela métrica original (Tabela~\ref{tab:res}), o HyDE parece ajudar:
++0,028 de recall@5 e nenhuma pergunta piora. O ganho vem de uma só pergunta (C04), cujo
+segundo trecho essencial sobe da 6ª para a 1ª posição. Pela métrica modificada, o ganho
+médio some (+0,004) e, em 9 das 18 perguntas, o nDCG muda enquanto o recall fica igual:
+7 pioram e 2 melhoram. A média esconde dois efeitos opostos: o HyDE ajuda nas compostas
+(+0,105) e atrapalha nas semânticas ($-$0,087).
+
+\textbf{Exemplo (S06).} ``Por qual motivo as equipes de teste são impedidas de adotar os
+próprios textos produzidos pelo assistente como padrão de resposta correta?''. No B0, o
+trecho essencial (norma POL-AUD-03) está em 1º. O LLM, sem conhecer a norma, escreveu que
+``os textos gerados pelo assistente podem não ser precisos\ldots{} e violar direitos
+autorais''. Esse vocabulário sobre ``textos gerados'' levou o cosseno de um distrator
+(``o módulo de geração de documento hipotético só é aceito quando\ldots'') de 0,401 para
+0,506, acima do trecho certo (0,472), que caiu para 2º (Tabela~\ref{tab:s06}). recall@5 = 1,00 nas duas
+configurações; nDCG@5 caiu de 1,00 para 0,63. Na C04, ao contrário, o documento errou o
+fato (falou em ``coordenadas dos vetores'' em vez de SHA-256), mas repetiu a frase
+``A assinatura de compatibilidade vetorial é calculada\ldots'', a mesma abertura do
+trecho essencial: o HyDE ajudou pela forma, não pelo conteúdo.
+
+\begin{table}[h]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{S06: top-3 da busca vetorial (documento · trecho, cosseno), repetição 1. Em
+negrito, o trecho essencial.}
+\label{tab:s06}
+\begin{tabular}{@{}cll@{}}
+\toprule
+Pos. & B0: só a pergunta & H1: pergunta + HyDE\\
+\midrule
+1 & \textbf{08\_auditoria · 7} (0,472) & 11\_deploy · 6 (0,506)\\
+2 & 08\_auditoria · 10 (0,430) & \textbf{08\_auditoria · 7} (0,472)\\
+3 & 11\_deploy · 6 (0,401) & 08\_auditoria · 10 (0,430)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Outros dados.} Em média, metade do top-5 do H1 teve o cosseno vindo do documento,
+não da pergunta. Nas perguntas sem resposta, o score do 1º resultado não mudou (0,428).
+Mesmo com temperatura 0, 14 das 24 perguntas geraram documentos diferentes entre
+repetições, e o nDCG@5 do H1 variou de 0,858 a 0,878, faixa maior que o ganho médio.
+
+\textbf{Conclusão.} Neste corpus, o HyDE com um LLM de 3B empata com o baseline na métrica
+que considera a ordem e custa cerca de 4 s a mais por consulta. A métrica modificada
+mudou a leitura: de ``ajuda um pouco'' para ``ajuda nas compostas, atrapalha nas
+semânticas e, na média, não compensa''.
+
+\textbf{Limitação.} O corpus é pequeno (18 perguntas com resposta; uma pergunta move o
+recall médio em até 0,056) e um único LLM gerou os documentos; com só 2 dos 45 trechos
+complementares, o nDCG graduado depende mais do desconto por posição que do peso por
+essencialidade. A resposta final não foi avaliada.
+
+\end{document}
