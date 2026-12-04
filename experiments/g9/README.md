@@ -137,8 +137,11 @@ O coletor encerra seu projeto Compose e remove o volume PostgreSQL ao sair.
 * **Modificada: cobertura ponderada do contexto.** Procura cada trecho do gabarito no
   `context_text`, que é o que o LLM recebeu, e dá peso 2 a trecho essencial e peso 1 a
   complementar: `soma dos pesos encontrados / soma de todos os pesos`.
-* Medidas de apoio: tamanho do contexto em caracteres, sentenças repetidas no contexto e
-  tempo do módulo, tirado do `trace`.
+* Medidas de apoio: tamanho do contexto em caracteres, sentenças repetidas no contexto,
+  tempo do módulo e tempo do LLM (entradas `sentence` e `generation` do `trace`; sem
+  evidência o LLM não é chamado e o tempo fica vazio), citações `[n]` distintas na resposta
+  e quantas apontam para uma fonte inexistente (`[0]` ou `n` maior que o número de
+  evidências). O script não julga se a citação está correta: isso é leitura humana.
 * Perguntas sem resposta (N01, N02) ficam fora das médias. Para elas, olhem a resposta do LLM:
   ele disse que não sabe, ou inventou?
 

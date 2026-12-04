@@ -231,3 +231,46 @@ def test_evaluator_handles_sentence_window_in_bypass(evaluator, tmp_path, monkey
     tabelas = (tmp_path / "tabelas.md").read_text(encoding="utf-8").splitlines()
     principal = [line for line in tabelas if line.startswith("| g9-")]
     assert principal[0].startswith("| g9-desligado ")
+
+
+@pytest.mark.parametrize(
+    ("answer", "evidence_count", "expected"),
+    [
+        ("Prazo de 14 dias [1]. Renovação [2] [2]. Ver [7].", 2, (3, 1)),
+        ("Sem fonte [0] e com fonte [1].", 2, (2, 1)),
+        ("Lista de fontes [1, 2].", 2, (2, 0)),
+        ("Não encontrei evidências na base para responder à pergunta.", 0, (0, 0)),
+        (None, 0, (0, 0)),
+    ],
+)
+def test_citations_count_distinct_and_nonexistent_sources(
+    evaluator, answer, evidence_count, expected
+):
+    assert evaluator.citations(answer, evidence_count) == expected
+
+
+def test_llm_time_and_citations_reach_csv_and_tables(evaluator, tmp_path, monkeypatch):
+    answered = l01_envelope(reference_evidence())
+    answered["trace"].append({"module": "generation", "status": "executed", "duration_ms": 900.0})
+    answered["answer"] = "Duas renovações [1] [2], de sete dias cada [2]. Ver também [9]."
+    # Sem evidência o pipeline não chama o LLM: não há a linha "generation" no trace.
+    not_answered = l01_envelope([])
+    not_answered["answer"] = "Não encontrei evidências na base para responder à pergunta."
+    write_run(tmp_path, {"g9-referencia": answered, "g9-mesclagem": not_answered})
+
+    rows = {row["config"]: row for row in evaluator.evaluate(tmp_path)}
+    answered_row = rows["g9-referencia"]
+    assert answered_row["llm_ms"] == 900.0
+    assert answered_row["citacoes"] == 3
+    assert answered_row["citacoes_invalidas"] == 1
+    assert rows["g9-mesclagem"]["llm_ms"] is None
+    assert rows["g9-mesclagem"]["citacoes"] == 0
+
+    monkeypatch.setattr(sys, "argv", ["avaliar.py", str(tmp_path)])
+    evaluator.main()
+    csv_header = (tmp_path / "metricas.csv").read_text(encoding="utf-8").splitlines()[0]
+    assert "llm_ms,citacoes,citacoes_invalidas" in csv_header
+    tabelas = (tmp_path / "tabelas.md").read_text(encoding="utf-8").splitlines()
+    by_config = {line.split(" | ")[0]: line for line in tabelas if line.startswith("| g9-")}
+    assert by_config["| g9-referencia"].endswith("| 900 | 3.0 | 1.0 |")
+    assert by_config["| g9-mesclagem"].endswith("| — | 0.0 | 0.0 |")

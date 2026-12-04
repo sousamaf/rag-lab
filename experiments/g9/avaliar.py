@@ -19,8 +19,12 @@ Métrica modificada: cobertura ponderada do contexto.
     peso 2 aos trechos essenciais e peso 1 aos complementares:
         soma dos pesos dos trechos presentes no contexto / soma de todos os pesos.
 
-Também registra o tamanho do contexto, as sentenças repetidas e o tempo do módulo.
-Perguntas sem resposta na base ficam fora das médias: não há trecho a recuperar.
+Também registra o tamanho do contexto, as sentenças repetidas, o tempo do módulo, o tempo
+da geração (entrada "generation" do trace; ausente quando não há evidência e o LLM não é
+chamado), as citações [n] distintas da resposta e quantas apontam para uma fonte
+inexistente (n = 0 ou n maior que o número de evidências). Não julga se a citação está
+correta. Perguntas sem resposta na base ficam fora das médias das métricas de recall e
+cobertura: não há trecho a recuperar.
 
 Tabelas: (1) comparação principal, módulo desligado (ablação) x referência x mesclagem x
 mesclagem com reposição; (2) variação do raio, 0 a 3, com mesclagem; (3) segmentação
@@ -33,6 +37,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -143,6 +148,34 @@ def module_ms(envelope: dict) -> float:
     return next(t["duration_ms"] for t in envelope["trace"] if t["module"] == "sentence")
 
 
+def llm_ms(envelope: dict) -> float | None:
+    """Tempo da geração; None quando não havia evidência e o LLM não foi chamado."""
+    return next(
+        (t["duration_ms"] for t in envelope["trace"] if t["module"] == "generation"), None
+    )
+
+
+# [1], [2] e também listas como [1, 2]: o prompt pede citações pelos números.
+CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+
+
+def citations(answer: str | None, evidence_count: int) -> tuple[int, int]:
+    """Citações distintas na resposta e quantas apontam para uma fonte inexistente."""
+    cited = {
+        int(number)
+        for group in CITATION.findall(answer or "")
+        for number in group.split(",")
+    }
+    invalid = sum(1 for n in cited if not 1 <= n <= evidence_count)
+    return len(cited), invalid
+
+
+def average(values: list, digits: int) -> str:
+    """Média formatada, ignorando valores ausentes; "—" quando não há nenhum."""
+    present = [v for v in values if v is not None]
+    return f"{mean(present):.{digits}f}" if present else "—"
+
+
 def evaluate(results: Path) -> list[dict]:
     gabarito_path = results / "perguntas_gabarito.yaml"
     gabarito = yaml.safe_load(gabarito_path.read_text(encoding="utf-8"))["perguntas"]
@@ -160,6 +193,7 @@ def evaluate(results: Path) -> list[dict]:
                 envelope = json.loads(path.read_text(encoding="utf-8"))
                 evidence = envelope["evidence"]  # apenas as evidências enviadas ao LLM
                 top_k = settings["pipeline"]["top_k"]
+                cited, invalid = citations(envelope["answer"], len(evidence))
                 trechos = question["trechos_relevantes"]
                 rows.append(
                     {
@@ -189,6 +223,9 @@ def evaluate(results: Path) -> list[dict]:
                         "contexto_chars": len(envelope["context"]),
                         "sentencas_repetidas": repeated_sentences(envelope["context"], sentences),
                         "sentence_ms": module_ms(envelope),
+                        "llm_ms": llm_ms(envelope),
+                        "citacoes": cited,
+                        "citacoes_invalidas": invalid,
                         "mescladas": sum(
                             len(v)
                             for v in envelope["attributes"]
@@ -206,8 +243,9 @@ def summary(rows: list[dict], configs: list[str] = CONFIGS) -> str:
     lines = [
         "| Configuração | Raio | recall@k original (evidências finais) "
         "| recall@k da busca (apoio) | Cobertura ponderada (modificada) "
-        "| Contexto (caracteres) | Sentenças repetidas | Tempo do módulo (ms) |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Contexto (caracteres) | Sentenças repetidas | Tempo do módulo (ms) "
+        "| Tempo do LLM (ms) | Citações distintas | Citações a fonte inexistente |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for config in configs:
         mine = [r for r in rows if r["config"] == config]
@@ -222,7 +260,10 @@ def summary(rows: list[dict], configs: list[str] = CONFIGS) -> str:
             f"| {mean(r['cobertura_ponderada'] for r in answerable):.3f} "
             f"| {mean(r['contexto_chars'] for r in mine):.0f} "
             f"| {mean(r['sentencas_repetidas'] for r in mine):.1f} "
-            f"| {mean(r['sentence_ms'] for r in mine):.1f} |"
+            f"| {mean(r['sentence_ms'] for r in mine):.1f} "
+            f"| {average([r['llm_ms'] for r in mine], 0)} "
+            f"| {mean(r['citacoes'] for r in mine):.1f} "
+            f"| {mean(r['citacoes_invalidas'] for r in mine):.1f} |"
         )
     return "\n".join(lines)
 
