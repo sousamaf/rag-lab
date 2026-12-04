@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import pytest
 import yaml
 from pydantic import ValidationError
@@ -236,5 +238,11 @@ def test_g9_configs_are_valid_and_differ_only_in_the_studied_option():
     for path in sorted((ROOT / "config").glob("g9-*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         Settings.model_validate(data)
+        if path.name == "g9-desligado.yaml":
+            # Ablação: o arquivo inteiro igual à referência, só com o módulo desligado.
+            expected = deepcopy(base)
+            expected["modules"]["sentence"]["enabled"] = False
+            assert data == expected, path.name
+            continue
         for section in ("llm", "embeddings", "modules", "tagging_method"):
             assert data[section] == base[section], f"{path.name}: {section}"

@@ -84,6 +84,7 @@ módulos, ou seja, que só muda o que está sendo estudado.
 
 | YAML | Raio | Mescla | Reposição | Segmentador | Parágrafo | Compare com |
 | --- | --- | --- | --- | --- | --- | --- |
+| `g9-desligado` (**ablação**: módulo em bypass) | — | — | — | v1 | — | referência |
 | `g9-referencia` (**baseline**) | 1 | não | — | v1 | não | — |
 | `g9-mesclagem` (**implementação**) | 1 | sim | não | v1 | não | referência |
 | `g9-mesclagem-reposicao` | 1 | sim | **sim** | v1 | não | mesclagem |
@@ -109,7 +110,7 @@ Todos usam só o Embedding como recuperador (`embeddinggemma:300m`), `llama3.2:3
 ```sh
 ollama pull llama3.2:3b
 ollama pull embeddinggemma:300m
-bash experiments/g9/rodar.sh 1 principal   # baseline, mesclagem e mesclagem com reposição
+bash experiments/g9/rodar.sh 1 principal   # desligado, baseline, mesclagem e com reposição
 bash experiments/g9/rodar.sh 3             # matriz completa, 3 rodadas por pergunta
 uv run python experiments/g9/avaliar.py data/results/g9/run-XXXXXXXX
 ```

@@ -17,7 +17,8 @@ Métrica modificada: cobertura ponderada do contexto.
 Também registra o tamanho do contexto, as sentenças repetidas e o tempo do módulo.
 Perguntas sem resposta na base ficam fora das médias: não há trecho a recuperar.
 
-Tabelas: (1) comparação principal, referência x mesclagem x mesclagem com reposição;
+Tabelas: (1) comparação principal, módulo desligado (ablação) x referência x mesclagem x
+mesclagem com reposição;
 (2) variação do raio,
 0 a 3, com mesclagem; (3) segmentação sentence-v1 x sentence-v2 x limite de parágrafo.
 Configurações sem resultados são omitidas.
@@ -39,6 +40,7 @@ from rag_lab.ingestion import split_document
 
 TABELAS = {
     "Comparação principal (baseline x implementação)": [
+        "g9-desligado",
         "g9-referencia",
         "g9-mesclagem",
         "g9-mesclagem-reposicao",

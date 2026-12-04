@@ -201,3 +201,24 @@ def test_recall_divergence_warns_only_within_the_same_segmentation(
     monkeypatch.setattr(sys, "argv", ["avaliar.py", str(tmp_path)])
     evaluator.main()
     assert "ATENÇÃO: recall@k diferente para L01" in capsys.readouterr().err
+
+
+def test_evaluator_handles_sentence_window_in_bypass(evaluator, tmp_path, monkeypatch):
+    """Ablação: sem o módulo, não há attributes.sentence_window nem janela."""
+    bypass = l01_envelope(reference_evidence())
+    bypass["trace"][2] = {"module": "sentence", "status": "bypass", "duration_ms": 0.004}
+    reference = l01_envelope(reference_evidence())
+    write_run(tmp_path, {"g9-desligado": bypass, "g9-referencia": reference})
+
+    rows = {row["config"]: row for row in evaluator.evaluate(tmp_path)}
+    off = rows["g9-desligado"]
+    assert off["sentence_ms"] == 0.004
+    assert off["mescladas"] == 0
+    assert off["recall_at_k"] == rows["g9-referencia"]["recall_at_k"]
+    assert off["cobertura_ponderada"] == rows["g9-referencia"]["cobertura_ponderada"]
+
+    monkeypatch.setattr(sys, "argv", ["avaliar.py", str(tmp_path)])
+    evaluator.main()
+    tabelas = (tmp_path / "tabelas.md").read_text(encoding="utf-8").splitlines()
+    principal = [line for line in tabelas if line.startswith("| g9-")]
+    assert principal[0].startswith("| g9-desligado ")
