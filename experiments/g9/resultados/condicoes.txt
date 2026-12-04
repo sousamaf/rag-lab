@@ -1,0 +1,12 @@
+data_utc: 2026-12-04T00:55:18Z
+commit: 92c6f790d6e6dd3bb52b767dae99f09f4dc7d72a
+branch: g9-sentence-window
+alteracoes_nao_commitadas: 0
+parte: principal
+rodadas: 1
+cpu: Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz
+memoria: 15Gi
+modelos_ollama:
+  NAME                   ID              SIZE      MODIFIED      
+  embeddinggemma:300m    85462619ee72    621 MB    3 minutes ago    
+  llama3.2:3b            a80c4f17acd5    2.0 GB    4 minutes ago    

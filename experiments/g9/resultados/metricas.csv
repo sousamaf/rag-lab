@@ -1,0 +1,133 @@
+config,raio,segmentador,top_k,id,perfil,rodada,posicoes,recall_original,recall_busca,cobertura_ponderada,contexto_chars,sentencas_repetidas,sentence_ms,llm_ms,citacoes,citacoes_invalidas,mescladas,resposta
+g9-desligado,1,sentence-v1,5,L01,literal,1,01:5 01:6 04:3 04:6 01:8,0.667,0.667,0.8,530,0,0.0,4332.555,0,0,0,"Infelizmente, não há evidências suficientes para responder à sua pergunta. Não há informações sobre quantas vezes o empréstimo de um livro impresso pode ser renovado, nem sobre quantos dias cada renovação acrescenta.
+
+Apenas há informações sobre o número de empréstimos que podem ser renovados pelo aplicativo (duas vezes) e sobre a plataforma não permitindo renovar livros digitais. Além disso, há informações sobre o prazo de empréstimo de livros impressos (cinco dias) e sobre o número de livros digitais que um leitor pode emprestar ao mesmo tempo (três)."
+g9-desligado,1,sentence-v1,5,L02,literal,1,02:6 01:8 01:5 02:0 01:11,0.333,0.333,0.4,481,0,0.001,3472.714,2,0,0,"Infelizmente, não há evidências suficientes para responder à sua pergunta. Embora haja informações sobre o período de validade do cadastro de leitor (dois anos) e sobre a possibilidade de reativação do mesmo (duas vezes pelo aplicativo), não há informações claras sobre o período de tempo que o cadastro de leitor vale e como ele pode ser reativado.
+
+Apenas [3] menciona que o cadastro pode ser renovado duas vezes pelo aplicativo, mas não especifica se isso é possível após o período de validade do cadastro. Além disso, [2] afirma que os leitores ficam com o leitor por apenas cinco dias, o que sugere que o cadastro pode ser reativado após esse período, mas não especifica como.
+
+Portanto, não posso fornecer uma resposta precisa à sua pergunta com base nas evidências fornecidas."
+g9-desligado,1,sentence-v1,5,L03,literal,1,02:4 01:4 04:4 01:0 04:3,0.5,0.5,0.333,432,0,0.0,4294.272,5,0,0,"Infelizmente, não há evidências suficientes para determinar por que a carteirinha só libera empréstimos depois de 24 horas. A evidência [1] afirma que a carteirinha é entregue na hora, mas não fornece informações sobre o prazo de liberação de empréstimos. A evidência [2] menciona um prazo padrão de empréstimo de 14 dias corridos, mas não especifica se esse prazo é aplicado a todos os empréstimos ou se há exceções.
+
+Além disso, a evidência [3] afirma que os empréstimos duram 21 dias, o que não é consistente com o prazo de 14 dias mencionado na evidência [2]. A evidência [4] não fornece informações relevantes sobre o prazo de liberação de empréstimos, e a evidência [5] apenas menciona a quantidade de livros digitais que um leitor pode emprestar ao mesmo tempo.
+
+Portanto, não é possível determinar com base nas evidências fornecidas por que a carteirinha só libera empréstimos depois de 24 horas."
+g9-desligado,1,sentence-v1,5,S01,semantica,1,01:9 01:3 05:6 01:7 01:2,0.333,0.333,0.4,492,0,0.0,1248.536,1,0,0,"De acordo com a regra mencionada no documento [1], se você entregar um livro depois da data combinada, não será cobrada multa em dinheiro."
+g9-desligado,1,sentence-v1,5,S02,semantica,1,01:3 04:6 01:5 05:6 04:3,0.333,0.333,0.4,565,0,0.0,3623.745,2,0,0,"Infelizmente, não há evidências suficientes para determinar se é possível ficar mais tempo com um e-book após o prazo acabar. O trecho 3 do [1] menciona que o limite é de dois livros quando há devolução em atraso, mas não especifica se se aplica a e-books ou livros em geral. O trecho 6 do [2] afirma que a plataforma não permite renovar livros digitais, mas não há informações sobre a possibilidade de renovar e-books.
+
+Além disso, o trecho 5 do [1] menciona que o livro pode ser renovado duas vezes pelo aplicativo, mas não especifica se se aplica a e-books ou se há alguma restrição de tempo.
+
+Portanto, não é possível determinar com certeza se é possível ficar mais tempo com um e-book após o prazo acabar com base nas evidências fornecidas."
+g9-desligado,1,sentence-v1,5,C01,composta,1,04:3 01:2 04:9 01:3 03:9,1.0,1.0,1.0,518,0,0.001,2875.797,2,0,0,"Infelizmente, não há evidências suficientes para responder à sua pergunta. Embora haja informações sobre o número de livros digitais que um leitor pode ter emprestados ao mesmo tempo (três, de acordo com [1]) e sobre o número de livros que um leitor pode retirar ao mesmo tempo (quatro, de acordo com [2]), não há informações sobre o número de livros impressos que um leitor pode ter emprestados ao mesmo tempo.
+
+Além disso, não há informações sobre o número de livros impressos que um leitor pode ter emprestados ao mesmo tempo, o que torna impossível determinar a resposta à sua pergunta."
+g9-desligado,1,sentence-v1,5,C02,composta,1,03:7 03:3 03:4 03:6 03:1,0.667,0.667,0.667,513,0,0.001,2319.697,0,0,0,"Com base nas evidências fornecidas, podemos concluir as seguintes informações:
+
+* Uma reserva de sala de estudo dura 2 horas.
+* Um leitor pode usar um computador do laboratório por até 1 hora seguida.
+* As salas de estudo podem ser reservadas com no máximo 1 semana de antecedência.
+* O laboratório de informática funciona sem reserva, por ordem de chegada.
+
+Não há informações sobre o tempo máximo que um leitor pode usar um computador por dia ou semana."
+g9-desligado,1,sentence-v1,5,N01,sem_resposta,1,05:4 03:1 05:2 05:8 03:6,,,,493,0,0.0,2871.928,2,0,0,"Infelizmente, não há nenhuma evidência que mencione o horário de funcionamento da unidade central aos domingos. As evidências fornecidas mencionam eventos que ocorrem à noite na unidade central (trecho 4 de [1]), mas não há informações sobre o funcionamento aos domingos.
+
+Além disso, não há evidências que mencionem o horário de funcionamento do laboratório de informática (trecho 6 de [5]), que é mencionado como funcionando sem reserva, por ordem de chegada.
+
+Portanto, não é possível determinar o horário de funcionamento da unidade central aos domingos com base nas evidências fornecidas."
+g9-desligado,1,sentence-v1,5,N02,sem_resposta,1,01:9 01:3 01:2 01:1 04:3,,,,548,0,0.0,1693.392,0,0,0,"Infelizmente, não há nenhuma evidência que mencione o valor da multa por perder um livro da biblioteca. Apenas informações sobre os limites de empréstimos, os livros que podem ser emprestados e os requisitos para devolver livros com atraso."
+g9-referencia,1,sentence-v1,5,L01,literal,1,01:5 01:6 04:3 04:6 01:8,0.667,0.667,1.0,1163,3,110.707,2544.27,0,0,0,"De acordo com as evidências fornecidas, o empréstimo de um livro impresso pode ser renovado duas vezes pelo aplicativo, desde que nenhum outro leitor tenha reservado o mesmo título. Cada renovação acrescenta mais sete dias ao prazo.
+
+Portanto, a resposta é: o empréstimo de um livro impresso pode ser renovado duas vezes, e cada renovação acrescenta mais sete dias ao prazo."
+g9-referencia,1,sentence-v1,5,L02,literal,1,02:6 01:8 01:5 02:0 01:11,0.333,0.333,0.6,964,0,112.874,1942.399,1,0,0,"Infelizmente, não há evidências suficientes para determinar o tempo de validade do cadastro de leitor e como ele pode ser reativado. O trecho 6 da fonte [1] menciona que o cadastro vale por dois anos, mas não fornece informações sobre como reativá-lo."
+g9-referencia,1,sentence-v1,5,L03,literal,1,02:4 01:4 04:4 01:0 04:3,0.5,0.5,1.0,1130,2,111.96,4072.094,2,0,0,"Infelizmente, não há evidências suficientes para determinar por que a carteirinha só libera empréstimos depois de 24 horas. Embora seja mencionado que o intervalo existe para que a equipe confira os dados no sistema municipal, não há informações claras sobre o motivo específico desse prazo de 24 horas.
+
+A evidência [1] menciona que a carteirinha é entregue na hora, mas não explica o motivo pelo qual os empréstimos só são liberados depois de 24 horas. Além disso, a evidência [2] não menciona o prazo de 24 horas como um limite para empréstimos, mas sim como um prazo para a confirmação de devoluções em atraso.
+
+Portanto, não é possível determinar com certeza o motivo pelo qual a carteirinha só libera empréstimos depois de 24 horas com base nas evidências fornecidas."
+g9-referencia,1,sentence-v1,5,S01,semantica,1,01:9 01:3 05:6 01:7 01:2,0.333,0.333,0.8,1227,3,122.196,1623.461,0,0,0,"Se você entregar um livro depois da data combinada, a conta fica suspensa por três dias para cada dia de atraso."
+g9-referencia,1,sentence-v1,5,S02,semantica,1,01:3 04:6 01:5 05:6 04:3,0.333,0.333,1.0,1211,1,111.422,2476.451,2,0,0,"Não, você não pode ficar mais tempo com um e-book depois que o prazo acaba. De acordo com a evidência [2], ao final do prazo, o arquivo é bloqueado automaticamente no aparelho, sem necessidade de devolução. Além disso, a plataforma não permite renovar livros digitais, como mencionado na evidência [2] e [4]."
+g9-referencia,1,sentence-v1,5,C01,composta,1,04:3 01:2 04:9 01:3 03:9,1.0,1.0,1.0,1056,2,114.56,4058.088,2,0,0,"De acordo com as evidências fornecidas, um leitor pode ter:
+
+* 3 livros digitais emprestados ao mesmo tempo, com duração de 21 dias cada [1].
+* 2 livros impressos emprestados ao mesmo tempo, com duração de 14 dias corridos, desde que não haja devolução em atraso [4].
+* 2 livros digitais e 2 livros impressos emprestados ao mesmo tempo, com duração de 14 dias corridos, desde que não haja devolução em atraso [4].
+
+Não há evidência de que um leitor possa ter mais de 4 livros emprestados ao mesmo tempo, seja de livros digitais ou impressos. Além disso, há um limite de 20 páginas de impressão por leitor a cada mês, mas isso não se relaciona com o número de livros emprestados."
+g9-referencia,1,sentence-v1,5,C02,composta,1,03:7 03:3 03:4 03:6 03:1,0.667,0.667,1.0,1123,6,123.105,3190.061,4,0,0,"Com base nas evidências fornecidas, podemos concluir as seguintes informações:
+
+*   A sala de estudo é reservada pelo aplicativo com no máximo uma semana de antecedência e cada reserva dura duas horas. [1], [3], [4]
+*   O laboratório de informática funciona sem reserva, por ordem de chegada. Cada leitor pode usar um computador por até uma hora seguida. [1], [4]
+*   As salas comportam até oito pessoas cada. [5]
+
+Não há evidências que indiquem um tempo específico para a reserva de sala de estudo além de duas horas."
+g9-referencia,1,sentence-v1,5,N01,sem_resposta,1,05:4 03:1 05:2 05:8 03:6,,,,1075,1,131.981,2577.951,0,0,0,"Infelizmente, não há nenhuma evidência que mencione o horário de funcionamento da unidade central aos domingos. As evidências fornecidas mencionam apenas os horários de funcionamento de outras atividades, como as oficinas de escrita (às quartas-feiras à noite) e a contação de histórias (aos sábados pela manhã). Não há informações sobre o funcionamento da unidade central aos domingos."
+g9-referencia,1,sentence-v1,5,N02,sem_resposta,1,01:9 01:3 01:2 01:1 04:3,,,,1163,4,116.473,2567.987,0,0,0,"Infelizmente, não há nenhuma evidência que mencione o valor da multa por perder um livro da biblioteca. As evidências fornecidas apenas descrevem as regras de empréstimo, limites de empréstimos e prazos de devolução, mas não mencionam multas ou penalidades por perder um livro."
+g9-mesclagem,1,sentence-v1,5,L01,literal,1,01:5 04:3 04:6,0.333,0.667,1.0,887,0,28.908,2559.345,0,0,2,"De acordo com as evidências fornecidas, o empréstimo de um livro impresso pode ser renovado duas vezes pelo aplicativo, desde que nenhum outro leitor tenha reservado o mesmo título. Cada renovação acrescenta mais sete dias ao prazo.
+
+Já os livros didáticos seguem uma regra diferente, ficando com o leitor por apenas cinco dias e não podem ser renovados.
+
+Não há informações sobre quantos dias adicionais são acrescentados com cada renovação para livros impressos, apenas que cada renovação acrescenta mais sete dias."
+g9-mesclagem,1,sentence-v1,5,L02,literal,1,02:6 01:8 01:5 02:0 01:11,0.333,0.333,0.6,964,0,55.285,1461.484,1,0,0,"Infelizmente, não há evidências suficientes para determinar o tempo de validade do cadastro de leitor e como ele pode ser reativado. O trecho 6 da fonte [1] menciona que o cadastro vale por dois anos, mas não fornece informações sobre como reativá-lo. Além disso, não há informações sobre o processo de reativação do cadastro em nenhum dos documentos fornecidos."
+g9-mesclagem,1,sentence-v1,5,L03,literal,1,02:4 01:4 04:4 01:0,0.5,0.5,1.0,990,0,44.085,3676.933,4,0,1,"Infelizmente, não há evidências suficientes para determinar por que a carteirinha só libera empréstimos depois de 24 horas. A evidência [1] menciona que o intervalo existe para que a equipe confira os dados no sistema municipal, mas não fornece mais informações sobre o motivo específico.
+
+A evidência [2] fala sobre o prazo padrão de empréstimo de 14 dias corridos, mas não se relaciona com o intervalo de 24 horas.
+
+A evidência [3] fala sobre o acesso digital e os empréstimos digitais, mas não se relaciona com os empréstimos físicos.
+
+A evidência [4] fornece informações gerais sobre a Rede Ipê, mas não se relaciona com o intervalo de 24 horas.
+
+Portanto, não é possível determinar o motivo pelo qual a carteirinha só libera empréstimos depois de 24 horas com base nas evidências fornecidas."
+g9-mesclagem,1,sentence-v1,5,S01,semantica,1,01:9 01:3 05:6,0.333,0.333,0.8,946,0,29.005,1473.992,0,0,2,"Se você entregar um livro depois da data combinada, não paga multa em dinheiro, mas a conta fica suspensa por três dias para cada dia de atraso."
+g9-mesclagem,1,sentence-v1,5,S02,semantica,1,01:3 04:6 05:6 04:3,0.333,0.333,1.0,1125,0,36.54,2135.929,1,0,1,"Não, você não pode ficar mais tempo com um e-book depois que o prazo acaba. De acordo com a evidência [2], ao final do prazo, o arquivo é bloqueado automaticamente no aparelho, sem necessidade de devolução. Além disso, a plataforma não permite renovar livros digitais, como mencionado na evidência [2]."
+g9-mesclagem,1,sentence-v1,5,C01,composta,1,04:3 01:2 04:9 03:9,0.667,1.0,1.0,882,0,39.173,3130.788,3,0,1,"De acordo com as evidências fornecidas, um leitor pode ter:
+
+* 3 livros digitais emprestados ao mesmo tempo, com duração de 21 dias cada [1].
+* 2 livros impressos emprestados ao mesmo tempo, com prazo padrão de 14 dias corridos, mas pode ser reduzido para 2 livros se houver alguma devolução em atraso [2].
+
+Não há evidências que indiquem que um leitor pode ter livros impressos e livros digitais emprestados ao mesmo tempo. A evidência [3] menciona que os audiolivros seguem as mesmas regras de empréstimo dos livros digitais, mas não há informações sobre a combinação de livros impressos e digitais."
+g9-mesclagem,1,sentence-v1,5,C02,composta,1,03:7,0.333,0.667,1.0,616,0,10.375,2037.133,0,0,4,"De acordo com as evidências fornecidas, uma reserva de sala de estudo dura 2 horas, e pode ser feita com no máximo 1 semana de antecedência.
+
+Já no laboratório de informática, um leitor pode usar um computador por até 1 hora seguida, após o qual precisa ceder o lugar se houver fila. Não há um limite de tempo máximo para uso do computador, mas sim um limite de tempo para cada uso individual."
+g9-mesclagem,1,sentence-v1,5,N01,sem_resposta,1,05:4 03:1 05:8 03:6,,,,998,0,38.212,1520.076,0,0,1,"Infelizmente, não há nenhuma evidência que mencione o horário de funcionamento da unidade central aos domingos."
+g9-mesclagem,1,sentence-v1,5,N02,sem_resposta,1,01:9 01:3 04:3,,,,790,0,28.764,3261.59,3,0,2,"Infelizmente, não há nenhuma evidência que mencione o valor da multa por perder um livro da biblioteca. A evidência [1] fala sobre o prazo de empréstimo e as consequências de devolver um livro com atraso, mas não menciona o valor da multa.
+
+A evidência [2] também não menciona o valor da multa, apenas estabelece o prazo padrão de empréstimo e a consequência de ter devoluções em atraso.
+
+A evidência [3] fala sobre o acesso digital e o prazo de empréstimo, mas não menciona o valor da multa.
+
+Portanto, não é possível determinar o valor da multa por perder um livro da biblioteca com base nas evidências fornecidas."
+g9-mesclagem-reposicao,1,sentence-v1,5,L01,literal,1,01:5 04:3 04:6 01:2 03:9,0.333,0.667,1.0,1375,0,46.7,2012.121,0,0,2,"De acordo com as evidências fornecidas, aqui estão as respostas às suas perguntas:
+
+* Quantas vezes o empréstimo de um livro impresso pode ser renovado?
+  A resposta é duas vezes, desde que nenhum outro leitor tenha reservado o mesmo título.
+* Quantos dias cada renovação acrescenta?
+  Cada renovação acrescenta mais sete dias ao prazo de empréstimo."
+g9-mesclagem-reposicao,1,sentence-v1,5,L02,literal,1,02:6 01:8 01:5 02:0 01:11,0.333,0.333,0.6,964,0,55.88,1488.303,1,0,0,"Infelizmente, não há evidências suficientes para determinar o tempo de validade do cadastro de leitor e como ele pode ser reativado. O trecho 6 da fonte [1] menciona que o cadastro vale por dois anos, mas não fornece informações sobre como reativá-lo. Além disso, não há informações sobre o processo de reativação do cadastro em nenhum dos documentos fornecidos."
+g9-mesclagem-reposicao,1,sentence-v1,5,L03,literal,1,02:4 01:4 04:4 01:0 02:10,0.5,0.5,1.0,1164,0,53.332,3725.939,2,0,1,"Infelizmente, não há evidências suficientes para determinar por que a carteirinha só libera empréstimos depois de 24 horas. Embora seja mencionado que o intervalo existe para que a equipe confira os dados no sistema municipal, não há informações claras sobre o motivo específico desse prazo.
+
+A evidência [1] menciona que o prazo é de 24 horas para que a equipe confira os dados, mas não há informações adicionais sobre o motivo desse prazo específico.
+
+A evidência [2] menciona que o prazo padrão de empréstimo é de 14 dias corridos, mas não há informações sobre o motivo pelo qual o prazo foi aumentado para 24 horas.
+
+Não há evidências suficientes para determinar se o prazo de 24 horas é único ou se há outras circunstâncias que podem afetar o prazo de empréstimo.
+
+Portanto, não é possível fornecer uma resposta definitiva sobre o motivo pelo qual a carteirinha só libera empréstimos depois de 24 horas."
+g9-mesclagem-reposicao,1,sentence-v1,5,S01,semantica,1,01:9 01:3 05:6 04:3 04:9,0.333,0.333,0.8,1290,0,46.732,1059.81,0,0,2,"Se você entregar um livro depois da data combinada, não paga multa em dinheiro, mas a conta fica suspensa por três dias para cada dia de atraso."
+g9-mesclagem-reposicao,1,sentence-v1,5,S02,semantica,1,01:3 04:6 05:6 04:3 01:9,0.333,0.333,1.0,1368,0,53.962,1898.311,2,0,1,"Não, você não pode ficar mais tempo com um e-book depois que o prazo acaba. De acordo com a evidência [1], o prazo padrão de empréstimo é de 14 dias corridos, e não há opção de renovação para livros digitais. Além disso, a evidência [2] afirma que a plataforma não permite renovar livros digitais, e que o arquivo é bloqueado automaticamente no aparelho ao final do prazo."
+g9-mesclagem-reposicao,1,sentence-v1,5,C01,composta,1,04:3 01:2 04:9 03:9 04:6,0.667,1.0,1.0,1152,0,52.067,1346.606,0,0,1,"De acordo com as evidências fornecidas, um leitor pode ter:
+
+* 3 livros digitais emprestados ao mesmo tempo, com duração de 21 dias.
+* 2 livros impressos emprestados ao mesmo tempo, com prazo padrão de 14 dias corridos."
+g9-mesclagem-reposicao,1,sentence-v1,5,C02,composta,1,03:7 01:11 05:6 01:8,0.333,0.667,1.0,1295,0,40.145,3587.904,0,0,4,"De acordo com as evidências fornecidas, podemos concluir as seguintes informações:
+
+* Uma reserva de sala de estudo dura 2 horas.
+* Um leitor pode usar um computador do laboratório por até 1 hora seguida.
+* Se o leitor não ceder o lugar após 1 hora, ele precisa ceder para o próximo em fila.
+* A sala de estudo pode ser liberada se o grupo não chegar em até 15 minutos.
+* As salas de estudo podem ser reservadas com no máximo 1 semana de antecedência.
+* Os livros didáticos podem ser reservados por 5 dias.
+* Os livros não renováveis não exigem multa em dinheiro caso o leitor deva com atraso.
+
+Não há informações sobre o tempo de reserva para os livros não didáticos, como os livros escolhidos pelo clube de leitura."
+g9-mesclagem-reposicao,1,sentence-v1,5,N01,sem_resposta,1,05:4 03:1 05:8 03:6 01:1,,,,1223,0,46.527,798.427,0,0,1,"Infelizmente, não há nenhuma evidência que mencione o horário de funcionamento da unidade central aos domingos."
+g9-mesclagem-reposicao,1,sentence-v1,5,N02,sem_resposta,1,01:9 01:3 04:3 04:9 03:10,,,,1096,0,56.001,1526.117,0,0,2,"Infelizmente, não há nenhuma evidência que mencione o valor da multa por perder um livro da biblioteca. As evidências fornecidas abordam regras e limites relacionados a empréstimos, acervos digitais e impressos, mas não mencionam multas por perda de livros."
