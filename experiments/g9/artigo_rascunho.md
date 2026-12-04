@@ -1,6 +1,6 @@
 # Sentence Window com mesclagem de janelas: recuperar sentenças e entregar contexto
 
-**Grupo G9:** Amanda Ribeiro, Allany Miguel, João Pedro Oliveira · **PR:** _(colocar o link)_
+**Grupo G9:** Amanda Ribeiro, Allany Miguel, João Pedro Oliveira · **PR:** [#28](https://github.com/sousamaf/rag-lab/pull/28)
 
 > RASCUNHO. Os campos `___` só podem ser preenchidos depois de rodar
 > `experiments/g9/rodar.sh` e `avaliar.py`. Não inventem números. Revisem o texto e cortem
@@ -53,9 +53,10 @@ constantes?**
 e 9 perguntas com gabarito escrito antes das execuções: 3 literais, 2 semânticas,
 2 compostas e 2 sem resposta na base. Configuração comum: recuperador Embedding
 (`embeddinggemma:300m`), LLM `llama3.2:3b` com temperatura 0, `top_k = 5`, raio 1. Commit
-`___`, YAMLs `config/g9-desligado.yaml`, `config/g9-referencia.yaml`, `config/g9-mesclagem.yaml` e
-`config/g9-mesclagem-reposicao.yaml`, ___ rodadas por pergunta, hardware `___` (ver
-`condicoes.txt`).
+`92c6f79`, YAMLs `config/g9-desligado.yaml`, `config/g9-referencia.yaml`, `config/g9-mesclagem.yaml` e
+`config/g9-mesclagem-reposicao.yaml`, 1 rodada por pergunta, hardware `Intel Core i7-9750H,
+16 GB de RAM, NVIDIA GTX 1660 Ti 6 GB (modelos 100% na GPU)` (ver
+`experiments/g9/resultados/condicoes.txt`).
 
 * **Ablação (`g9-desligado`)**: Sentence Window desligado (bypass); mede o efeito da própria janela.
 * **Baseline (`g9-referencia`)**: janela original, sem mesclagem (`merge_overlaps: false`).
@@ -79,21 +80,39 @@ uma frase de apoio.
 
 | Configuração | recall@k original | recall@k da busca | Cobertura ponderada | Contexto | Sentenças repetidas |
 | --- | --- | --- | --- | --- | --- |
-| g9-desligado (ablação) | ___ | ___ | ___ | ___ | ___ |
-| g9-referencia (baseline) | ___ | ___ | ___ | ___ | ___ |
-| g9-mesclagem (implementação) | ___ | ___ | ___ | ___ | ___ |
-| g9-mesclagem-reposicao (com reposição) | ___ | ___ | ___ | ___ | ___ |
+| g9-desligado (ablação) | 0,548 | 0,548 | 0,571 | 508 | 0,0 |
+| g9-referencia (baseline) | 0,548 | 0,548 | 0,914 | 1124 | 2,4 |
+| g9-mesclagem (implementação) | 0,405 | 0,548 | 0,914 | 911 | 0,0 |
+| g9-mesclagem-reposicao (com reposição) | 0,405 | 0,548 | 0,914 | 1214 | 0,0 |
+
+Médias de 1 rodada: recall e cobertura nas 7 perguntas com resposta; contexto (caracteres) e
+sentenças repetidas por consulta nas 9 (`experiments/g9/resultados/tabelas.md`).
 
 _(Opcional, se couber: tabela da variação de raio 0–3 e da segmentação v1 × v2, de `tabelas.md`.)_
 
-**Interpretação.** _(Escolher uma pergunta em `metricas.csv`. Boas candidatas: L01, L02 ou
-C02, em que os trechos relevantes são vizinhos. Mostrar as posições recuperadas, quem absorveu
-quem em `merged`, os candidatos pulados em `skipped`, o valor das métricas e a resposta
-do LLM nas quatro configurações. Dizer se a métrica modificada mudou a leitura. Exemplo de
-frase, se os dados confirmarem: "Em L01, o recall@k original caiu de ___ para ___ porque as
-evidências 01:5, 01:4 e 01:8 foram absorvidas por 01:6, mas a cobertura ponderada ficou em
-___, porque as frases continuaram no contexto. O recall@k da busca foi ___ nas quatro
-configurações.")_
+<!-- RASCUNHO DO CLAUDE: o grupo deve revisar -->
+**Interpretação.** *(a) O ponto cego da métrica original (C02).* As cinco evidências
+recuperadas são do documento 03 (posições 7, 3, 4, 6 e 1). Na referência, as janelas se
+sobrepõem: 6 sentenças repetidas em 1123 caracteres. Com a mesclagem, a evidência 03:7
+absorveu as outras quatro numa janela só (posições 0 a 8): 616 caracteres, sem repetição. O
+recall@k original caiu de 0,667 para 0,333, porque "Cada reserva dura duas horas." (03:4) saiu
+da lista de evidências. Mas a frase continuou no contexto: a cobertura ponderada ficou em 1,0
+nas duas, e a resposta do LLM com mesclagem trouxe os dois fatos esperados (duas horas; uma
+hora seguida, cedendo o lugar se houver fila). O recall@k da busca foi 0,667 nas quatro
+configurações. A métrica modificada mudou a leitura: o que a original registra como perda é
+só a mudança de formato da lista.
+
+*(b) A janela trouxe a frase vizinha necessária (L01).* Sem o módulo, as duas frases
+essenciais já estavam no contexto (01:5 e 01:6), mas faltava a frase de apoio "O prazo padrão
+de empréstimo é de 14 dias corridos." (01:4), a que dá sentido ao "Ele" de "Ele pode ser
+renovado...". A cobertura foi 0,8, e o LLM disse que não havia evidências suficientes, embora em seguida
+mencionasse "duas vezes" e citasse um prazo de cinco dias (o dos livros didáticos). Com
+a janela (referência), a 01:4 entrou como vizinha, a cobertura subiu para 1,0 e a resposta
+trouxe as duas renovações e os sete dias por renovação. É uma rodada só: a melhora é
+compatível com a hipótese do antecedente, mas não a prova. Em sentido contrário, na L03 a
+cobertura subiu de 0,333 para 1,0 com a janela; nas três configurações com janela, o LLM
+repetiu a frase da resposta ("o intervalo existe para que a equipe confira os dados") e ainda
+assim disse que não havia evidências suficientes.
 
 **Limitação.** Corpus pequeno e fictício (5 documentos, 9 perguntas), gabarito do próprio
 grupo e verificação do trecho por correspondência exata de texto. As métricas olham o
@@ -103,5 +122,16 @@ recall@k original e a cobertura ponderada distinguem as implementações. Sem re
 recebe menos fontes que o `top_k`. Em bases maiores, com orçamento apertado, a mesclagem pode
 tirar a prioridade de frases absorvidas. Com temperatura 0 a variação é pequena, mas não é nula.
 
-**Conclusão.** _(Só o que os dados sustentam. Um resultado igual ou pior que o baseline também
-vale nota máxima se for bem explicado.)_
+<!-- RASCUNHO DO CLAUDE: o grupo deve revisar -->
+**Conclusão.** A janela em si teve efeito: em relação ao módulo desligado, a cobertura
+ponderada média subiu de 0,571 para 0,914 e foi maior em 6 das 7 perguntas com resposta (na
+C01 ficou igual, em 1,0), com um contexto 2,2 vezes maior e 2,4 sentenças repetidas por
+consulta. A resposta à pergunta do experimento é **não**: a mesclagem, com ou sem reposição,
+não aumentou a cobertura em relação à janela original. Ela ficou igual em todas as perguntas.
+O ganho da mesclagem foi de eficiência: zero repetição e contexto 19% menor (1124 → 911
+caracteres) sem perder cobertura. A reposição mandou 33% mais texto que a mesclagem
+(911 → 1214) sem acrescentar nenhum trecho relevante neste corpus. Nas duas perguntas sem
+resposta, as quatro configurações disseram que a base não tinha a informação. Recomendamos
+manter a janela e usar a mesclagem sem reposição. Com uma rodada, nove perguntas e um corpus
+pequeno, os tempos do LLM e diferenças pequenas não sustentam conclusão; e a cobertura não
+garante uma resposta melhor (L03).
