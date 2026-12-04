@@ -80,6 +80,12 @@ tentativa de IPv6 antes do IPv4 somava segundos a cada consulta nas nossas medi�
 | `--only` | todas | ids de perguntas |
 | `--b0`, `--h1`, `--gold`, `--corpus`, `--out`, `--database-name` | deste diretório e do G7 | trocar entradas e saída |
 
+**Demonstração no Windows (`demo.ps1`).** Com o Docker Desktop e o Ollama abertos,
+`.\experiments\g2\demo.ps1` sobe o PostgreSQL com pgvector no container `rag-g2` (porta
+5433, pois a 5432 pode estar ocupada por um PostgreSQL nativo), confere os modelos e roda
+S06 e C04 com 1 repetição. `-Completo` roda as 24 perguntas × 3 repetições; `-Perguntas`
+e `-Repeticoes` escolhem outras (ex.: `-Perguntas L01 S03 -Repeticoes 2`).
+
 ## 4. Saídas
 
 Em `experiments/g2/results/<identificador>/` (fora do Git):
@@ -91,4 +97,6 @@ Em `experiments/g2/results/<identificador>/` (fora do Git):
   no Ollama, plataforma, chamadas aos modelos), resumo e, por pergunta e repetição, o
   documento hipotético gerado e o top-10 de cada variante.
 
-Uma cópia da rodada usada na análise está em [`resultados/`](resultados/).
+Cópias das rodadas usadas no artigo: [`resultados/`](resultados/) tem a rodada 1
+(commit `4e97ff3`) e [`resultados/rodada2/`](resultados/rodada2/) tem a rodada 2
+(commit `99bc986`).
