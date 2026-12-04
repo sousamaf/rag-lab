@@ -2,6 +2,7 @@
 # Corpus autoral e fictício "Rede de Bibliotecas Comunitárias Ipê" (experiments/g9/corpus).
 # Rascunho escrito com auxílio de IA ANTES de qualquer execução do sistema.
 # O grupo deve revisar cada pergunta e trecho e trocar status_revisao para "revisado".
+# Revisado por Allany Miguel em 03/12/2026, antes de qualquer execução.
 #
 # Os trechos são citados pelo TEXTO, não pela posição: a posição muda se a segmentação mudar.
 # essencial: true  -> sem esta frase, a resposta fica incompleta ou errada.
@@ -42,8 +43,8 @@ perguntas:
     fatos_esperados:
       - "Até duas renovações, pelo aplicativo, se o título não estiver reservado"
       - "Cada renovação acrescenta sete dias"
-    observacao: "A frase das renovações começa com 'Ele', que se refere ao prazo da frase anterior. Distrator: livros digitais não renovam (04)."
-    status_revisao: pendente
+    observacao: "A frase das renovações começa com 'Ele', que se refere ao prazo da frase anterior. Distrator: livros digitais não renovam (04). A pergunta trata da regra geral; a exceção dos livros didáticos (não renovam) fica fora de propósito."
+    status_revisao: revisado
 
   - id: L02
     perfil: literal
@@ -63,7 +64,7 @@ perguntas:
       - "O cadastro vale por dois anos"
       - "Reativação: atualizar o comprovante de endereço no balcão"
     observacao: "As duas frases essenciais estão a duas posições de distância; com raio 1, a frase do meio liga as duas."
-    status_revisao: pendente
+    status_revisao: revisado
 
   - id: L03
     perfil: literal
@@ -79,7 +80,7 @@ perguntas:
     fatos_esperados:
       - "Para a equipe conferir os dados no sistema municipal"
     observacao: "Caso típico de Sentence Window: as palavras da pergunta estão na frase anterior; a resposta está na seguinte, que começa com 'Esse intervalo'."
-    status_revisao: pendente
+    status_revisao: revisado
 
   - id: S01
     perfil: semantica
@@ -95,14 +96,11 @@ perguntas:
       - fonte: 01_emprestimos.md
         trecho: "Durante a suspensão, o leitor continua podendo frequentar as salas de leitura."
         essencial: false
-      - fonte: 01_emprestimos.md
-        trecho: "Esse limite cai para dois livros quando o leitor tem alguma devolução em atraso."
-        essencial: false
     fatos_esperados:
       - "Não há multa em dinheiro"
       - "A conta fica suspensa por três dias para cada dia de atraso"
     observacao: "A pergunta não usa 'atraso' nem 'suspensa'. A frase da suspensão começa com 'Em vez disso' e depende da anterior."
-    status_revisao: pendente
+    status_revisao: revisado
 
   - id: S02
     perfil: semantica
@@ -122,7 +120,7 @@ perguntas:
       - "Não: livros digitais não podem ser renovados"
       - "Para continuar, é preciso entrar de novo na fila do título"
     observacao: "'E-book' não aparece no corpus. Distrator forte: renovação de livros impressos (01)."
-    status_revisao: pendente
+    status_revisao: revisado
 
   - id: C01
     perfil: composta
@@ -137,12 +135,12 @@ perguntas:
         essencial: true
       - fonte: 01_emprestimos.md
         trecho: "Esse limite cai para dois livros quando o leitor tem alguma devolução em atraso."
-        essencial: false
+        essencial: true
     fatos_esperados:
       - "Até quatro livros impressos (dois se houver devolução em atraso)"
       - "Até três livros digitais"
     observacao: "Respostas em dois documentos diferentes. A janela não pode misturar frases de documentos diferentes."
-    status_revisao: pendente
+    status_revisao: revisado
 
   - id: C02
     perfil: composta
@@ -157,15 +155,12 @@ perguntas:
         essencial: true
       - fonte: 03_espacos.md
         trecho: "Depois disso, ele precisa ceder o lugar se houver fila."
-        essencial: false
-      - fonte: 03_espacos.md
-        trecho: "Se o grupo não chegar em até 15 minutos, a sala é liberada para quem estiver esperando."
-        essencial: false
+        essencial: true
     fatos_esperados:
       - "Reserva de sala: duas horas"
       - "Computador: até uma hora seguida (cede o lugar se houver fila)"
     observacao: "Frases curtas e vizinhas no mesmo documento: as janelas tendem a se sobrepor."
-    status_revisao: pendente
+    status_revisao: revisado
 
   - id: N01
     perfil: sem_resposta
@@ -175,7 +170,7 @@ perguntas:
     fatos_esperados:
       - "O sistema deve dizer que a base não tem essa informação"
     observacao: "Distratores: 'unidade central' (03, 05) e 'sábados pela manhã' (05)."
-    status_revisao: pendente
+    status_revisao: revisado
 
   - id: N02
     perfil: sem_resposta
@@ -185,4 +180,4 @@ perguntas:
     fatos_esperados:
       - "O sistema deve dizer que a base não informa o que acontece quando um livro é perdido"
     observacao: "Distrator: 'não paga multa em dinheiro' (01) fala de atraso, não de perda. Uma janela maior pode induzir o modelo a responder errado."
-    status_revisao: pendente
+    status_revisao: revisado
