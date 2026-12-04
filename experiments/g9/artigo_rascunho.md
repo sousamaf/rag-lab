@@ -53,10 +53,11 @@ constantes?**
 e 9 perguntas com gabarito escrito antes das execuções: 3 literais, 2 semânticas,
 2 compostas e 2 sem resposta na base. Configuração comum: recuperador Embedding
 (`embeddinggemma:300m`), LLM `llama3.2:3b` com temperatura 0, `top_k = 5`, raio 1. Commit
-`___`, YAMLs `config/g9-referencia.yaml`, `config/g9-mesclagem.yaml` e
+`___`, YAMLs `config/g9-desligado.yaml`, `config/g9-referencia.yaml`, `config/g9-mesclagem.yaml` e
 `config/g9-mesclagem-reposicao.yaml`, ___ rodadas por pergunta, hardware `___` (ver
 `condicoes.txt`).
 
+* **Ablação (`g9-desligado`)**: Sentence Window desligado (bypass); mede o efeito da própria janela.
 * **Baseline (`g9-referencia`)**: janela original, sem mesclagem (`merge_overlaps: false`).
 * **Implementação (`g9-mesclagem`)**: a mesma janela, mesclando as `top_k` primeiras
   evidências (`merge_overlaps: true`, `refill: false`). Mede o efeito de tirar a repetição.
@@ -64,10 +65,11 @@ e 9 perguntas com gabarito escrito antes das execuções: 3 literais, 2 semânti
   preenchidas pelo ranking (`refill: true`). Mede o efeito de mandar mais trechos.
 
 **Métrica original: recall@k por trecho.** Fração dos trechos relevantes do gabarito que
-aparecem entre os `k` primeiros candidatos da busca (campo `text`), antes da janela. Ela mede
-a recuperação. Como a busca acontece antes do Sentence Window, o recall@k é o mesmo nas três
-configurações, e o `avaliar.py` avisa se não for. Por isso ela não capta o que o LLM recebeu
-de fato (a janela), e ainda trata igualmente frases essenciais e de apoio.
+aparecem no campo `text` das `k` evidências finais enviadas ao LLM. Ela não capta o que o LLM
+recebeu de fato (a janela), trata igualmente frases essenciais e de apoio e penaliza a
+mesclagem, porque a evidência absorvida sai da lista mesmo quando sua frase continua no
+contexto. Como apoio, o `avaliar.py` mede também o recall@k nos `k` primeiros candidatos da
+busca, antes da janela, que deve ser igual em todas as configurações.
 
 **Métrica modificada: cobertura ponderada do contexto.** Procura cada trecho do gabarito no
 `context_text` enviado ao LLM e dá peso 2 aos trechos essenciais e peso 1 aos
@@ -75,28 +77,29 @@ complementares: Σ pesos encontrados / Σ pesos. Justificativa: o objetivo do m�
 no contexto o que a resposta precisa, e faltar uma frase essencial é mais grave do que faltar
 uma frase de apoio.
 
-| Configuração | recall@k (original) | Cobertura ponderada (modificada) | Contexto (caract.) | Sentenças repetidas |
-| --- | --- | --- | --- | --- |
-| g9-referencia (baseline) | ___ | ___ | ___ | ___ |
-| g9-mesclagem (implementação) | ___ | ___ | ___ | ___ |
-| g9-mesclagem-reposicao (com reposição) | ___ | ___ | ___ | ___ |
+| Configuração | recall@k original | recall@k da busca | Cobertura ponderada | Contexto | Sentenças repetidas |
+| --- | --- | --- | --- | --- | --- |
+| g9-desligado (ablação) | ___ | ___ | ___ | ___ | ___ |
+| g9-referencia (baseline) | ___ | ___ | ___ | ___ | ___ |
+| g9-mesclagem (implementação) | ___ | ___ | ___ | ___ | ___ |
+| g9-mesclagem-reposicao (com reposição) | ___ | ___ | ___ | ___ | ___ |
 
 _(Opcional, se couber: tabela da variação de raio 0–3 e da segmentação v1 × v2, de `tabelas.md`.)_
 
 **Interpretação.** _(Escolher uma pergunta em `metricas.csv`. Boas candidatas: L01, L02 ou
 C02, em que os trechos relevantes são vizinhos. Mostrar as posições recuperadas, quem absorveu
-quem em `merged`, os candidatos pulados em `skipped`, o valor das duas métricas e a resposta
-do LLM nas três configurações. Dizer se a métrica modificada mudou a leitura. Exemplo de
-frase, se os dados confirmarem: "Em L01, o recall@k foi ___ nas três configurações, porque a
-busca é a mesma. Sem reposição, as evidências 01:5, 01:4 e 01:8 foram absorvidas por 01:6, as
-sentenças repetidas caíram de ___ para ___ e a cobertura ponderada ficou em ___. Com
-reposição, as vagas liberadas trouxeram ___, e a cobertura foi ___.")_
+quem em `merged`, os candidatos pulados em `skipped`, o valor das métricas e a resposta
+do LLM nas quatro configurações. Dizer se a métrica modificada mudou a leitura. Exemplo de
+frase, se os dados confirmarem: "Em L01, o recall@k original caiu de ___ para ___ porque as
+evidências 01:5, 01:4 e 01:8 foram absorvidas por 01:6, mas a cobertura ponderada ficou em
+___, porque as frases continuaram no contexto. O recall@k da busca foi ___ nas quatro
+configurações.")_
 
 **Limitação.** Corpus pequeno e fictício (5 documentos, 9 perguntas), gabarito do próprio
 grupo e verificação do trecho por correspondência exata de texto. As métricas olham o
 contexto, não a qualidade da resposta: o LLM pode receber o trecho certo e ainda assim
-responder errado. O recall@k é igual nas três configurações por construção, então só a
-cobertura ponderada e as medidas de apoio distinguem as implementações. Sem reposição, o LLM
+responder errado. O recall@k da busca é igual em todas as configurações por construção; o
+recall@k original e a cobertura ponderada distinguem as implementações. Sem reposição, o LLM
 recebe menos fontes que o `top_k`. Em bases maiores, com orçamento apertado, a mesclagem pode
 tirar a prioridade de frases absorvidas. Com temperatura 0 a variação é pequena, mas não é nula.
 
