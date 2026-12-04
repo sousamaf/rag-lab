@@ -1,6 +1,7 @@
 """Testes offline do experimento do G6 (experiments/g6/rodar.py): sem banco e sem Ollama."""
 
 import importlib.util
+import math
 import os
 import sys
 from contextlib import contextmanager
@@ -51,6 +52,22 @@ def test_ranking_metrics_manual_values():
     assert metrics["hit@1"] == 0.0
     assert metrics["mrr"] == 0.5
     assert metrics["first_rank"] == 2
+    # R_pos@k: relevantes nas posições 2 e 4; ideal = posições 1 e 2.
+    ideal = 1 + 1 / math.log2(3)
+    assert metrics["rpos@1"] == 0.0
+    assert metrics["rpos@3"] == pytest.approx((1 / math.log2(3)) / ideal)
+    assert metrics["rpos@5"] == pytest.approx((1 / math.log2(3) + 1 / math.log2(5)) / ideal)
+
+
+def test_position_weighted_recall_rewards_higher_positions():
+    # Um trecho relevante: 1ª posição vale 1; 2ª posição vale 1/log2(3) (caso S03 do artigo).
+    assert rodar.position_weighted_recall([1], 1, 5) == 1.0
+    assert rodar.position_weighted_recall([2], 1, 5) == pytest.approx(0.631, abs=1e-3)
+    # Recall@5 é igual (1,0) nos dois casos acima; o R_pos@5 distingue a ordem.
+    assert rodar.position_weighted_recall([], 2, 5) == 0.0
+    assert rodar.position_weighted_recall([6], 1, 5) == 0.0
+    assert rodar.position_weighted_recall([1, 2], 2, 5) == pytest.approx(1.0)
+    assert rodar.position_weighted_recall([1], 0, 5) == 0.0
 
 
 def test_ranking_metrics_without_match():

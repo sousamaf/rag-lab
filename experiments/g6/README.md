@@ -49,7 +49,8 @@ Cada pergunta é vetorizada **com e sem prefixo** (no mesmo lote, uma chamada ao
 ### Parâmetro variado e métricas
 
 - **`top_k` = 1, 3, 5, 10.** O módulo devolve `candidate_k = 12` candidatos e o pipeline entrega os `top_k` primeiros ao LLM, então avaliar o ranking cortado em cada `k` equivale a rodar com cada `top_k`.
-- **recall@k (trechos):** fração dos trechos relevantes do gabarito que aparecem entre os k primeiros.
+- **recall@k (trechos):** fração dos trechos relevantes do gabarito que aparecem entre os k primeiros (métrica original).
+- **R_pos@k (métrica modificada):** recall ponderado pela posição. Cada trecho relevante na posição r ≤ k vale 1/log₂(r + 1), e a soma é dividida pelo melhor valor possível para a pergunta (equivale ao nDCG@k com relevância binária). Vai de 0 a 1 e, ao contrário do recall@k, distingue um trecho na 1ª posição de um na k-ésima. A ordem importa porque o pipeline numera as fontes pelo ranking e corta o contexto pelo fim.
 - **MRR:** média de 1/posição do primeiro trecho relevante (0 se não aparece entre os 12).
 - **hit@1:** o 1º resultado é relevante?
 - **Por perfil:** literal, semântica e composta (6 perguntas cada).
@@ -102,6 +103,7 @@ Em `experiments/g6/results/<identificador-da-rodada>/` (fora do Git):
 
 - `tabelas.md`: tabelas prontas para o artigo:
   - **T1** recall@k por `top_k` (com Δ em relação ao B0);
+  - **T1b** R_pos@k por `top_k` (métrica modificada, com Δ em relação ao B0);
   - **T2** MRR e hit@1;
   - **T3** por perfil;
   - **T4** score do 1º resultado com × sem resposta;
