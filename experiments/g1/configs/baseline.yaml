@@ -1,0 +1,35 @@
+database_url: ${G1_DATABASE_URL:-postgresql://rag:rag@localhost:5432/rag_g1}
+tagging_method: terms
+
+llm:
+  provider: ollama
+  base_url: ${OLLAMA_BASE_URL:-http://localhost:11434}
+  model: llama3.2:3b
+  api_key_env: LLM_API_KEY
+  temperature: 0.0
+  timeout: 120
+
+embeddings:
+  provider: ollama
+  base_url: ${OLLAMA_BASE_URL:-http://localhost:11434}
+  model: embeddinggemma:300m
+  api_key_env: EMBEDDING_API_KEY
+  dimensions: 768
+  timeout: 120
+
+pipeline:
+  top_k: 5
+  candidate_k: 12
+  expanded_queries: 3
+
+modules:
+  multi_query: {enabled: false}
+  hyde: {enabled: false}
+  decomposicao: {enabled: false}
+  tfidf: {enabled: false}
+  bm25: {enabled: false}
+  embedding: {enabled: true}
+  hybrid: {enabled: false}
+  reranking: {enabled: false}
+  sentence: {enabled: false}
+  compressao: {enabled: false}
