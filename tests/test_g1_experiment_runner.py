@@ -1,4 +1,16 @@
-from experiments.g1.rodar import query_stats, ranking_metrics, summarize
+import importlib.util
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "g1_rodar",
+    ROOT / "experiments" / "g1" / "rodar.py",
+)
+assert SPEC is not None and SPEC.loader is not None
+rodar = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = rodar
+SPEC.loader.exec_module(rodar)
 
 
 def test_g1_ranking_metrics_match_gold_snippets_without_case_or_accent_sensitivity():
@@ -8,7 +20,7 @@ def test_g1_ranking_metrics_match_gold_snippets_without_case_or_accent_sensitivi
         {"text": "TF-IDF and BM25 are lexical methods."},
     ]
 
-    metrics = ranking_metrics(
+    metrics = rodar.ranking_metrics(
         ranking,
         [
             "embeddings representam textos como vetores numéricos",
@@ -26,7 +38,7 @@ def test_g1_ranking_metrics_match_gold_snippets_without_case_or_accent_sensitivi
 
 
 def test_g1_query_stats_report_reformulation_count_and_overlap():
-    stats = query_stats(
+    stats = rodar.query_stats(
         [
             "Como o RAG recupera documentos?",
             "Como o RAG busca documentos?",
@@ -76,7 +88,7 @@ def test_g1_summary_separates_answerable_retrieval_and_cost_records():
         },
     ]
 
-    summary = summarize(records)
+    summary = rodar.summarize(records)
 
     assert summary["baseline"]["mrr"] == 1.0
     assert summary["multi_query"]["mrr"] == 0.5
