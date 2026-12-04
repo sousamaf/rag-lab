@@ -13,7 +13,11 @@ def test_multi_query_keeps_original_and_adds_distinct_reformulations(services):
         "Como documentos são recuperados?",
     ]
     assert services.providers.calls[0][1] == question
-    assert "até 3 alternativas" in services.providers.calls[0][0]
+    prompt = services.providers.calls[0][0]
+    assert "em até 3 versões" in prompt
+    assert "Preserve o sentido, o escopo e as entidades" in prompt
+    assert "somente as reformulações" in prompt
+    assert "sem preâmbulo" in prompt
 
 
 def test_multi_query_limits_and_cleans_generated_lines(services):
