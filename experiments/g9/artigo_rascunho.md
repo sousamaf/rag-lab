@@ -128,7 +128,8 @@ ponderada média subiu de 0,571 para 0,914 e foi maior em 6 das 7 perguntas com 
 C01 ficou igual, em 1,0), com um contexto 2,2 vezes maior e 2,4 sentenças repetidas por
 consulta. A resposta à pergunta do experimento é **não**: a mesclagem, com ou sem reposição,
 não aumentou a cobertura em relação à janela original. Ela ficou igual em todas as perguntas.
-O ganho da mesclagem foi de eficiência: zero repetição e contexto 19% menor (1124 → 911
+Isso era esperado: sem reposição, a mesclagem envia as mesmas frases da referência, só que sem
+repetição. O ganho a medir era de eficiência. O ganho da mesclagem foi de eficiência: zero repetição e contexto 19% menor (1124 → 911
 caracteres) sem perder cobertura. A reposição mandou 33% mais texto que a mesclagem
 (911 → 1214) sem acrescentar nenhum trecho relevante neste corpus. Nas duas perguntas sem
 resposta, as quatro configurações disseram que a base não tinha a informação. Recomendamos
