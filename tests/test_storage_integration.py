@@ -53,6 +53,37 @@ def test_pgvector_search_replace_and_mismatch(postgres_store):
 
 
 @pytest.mark.integration
+def test_window_chunks_reads_inclusive_range_and_filters_paragraph(postgres_store):
+    store = postgres_store
+    document_id = uuid4().hex
+    chunks = [
+        Chunk(
+            id=f"{document_id}-{i}",
+            document_id=document_id,
+            source="janela.md",
+            position=i,
+            text=f"Sentença {i}.",
+            metadata={"paragraph": i // 2},
+        )
+        for i in (2, 0, 1, 3)
+    ]
+    try:
+        store.replace_document(chunks, None, None)
+        assert store.window_chunks(document_id, 0, 2) == [
+            (0, "Sentença 0."),
+            (1, "Sentença 1."),
+            (2, "Sentença 2."),
+        ]
+        assert store.window_chunks(document_id, 0, 2, paragraph=0) == [
+            (0, "Sentença 0."),
+            (1, "Sentença 1."),
+        ]
+    finally:
+        with store.connect() as connection:
+            connection.execute("DELETE FROM rag_chunks WHERE document_id = %s", (document_id,))
+
+
+@pytest.mark.integration
 def test_example_tags_survive_pgvector_and_reingestion(
     postgres_store, services, tmp_path, monkeypatch
 ):

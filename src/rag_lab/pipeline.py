@@ -17,7 +17,7 @@ from rag_lab.modules.hybrid import Hybrid
 from rag_lab.modules.hyde import HyDE
 from rag_lab.modules.multi_query import MultiQuery
 from rag_lab.modules.reranking import Reranking
-from rag_lab.modules.sentence import SentenceWindow
+from rag_lab.modules.sentence import WINDOW_NEIGHBORS, SentenceWindow, expand_within_budget
 from rag_lab.modules.tfidf import TFIDF
 
 REGISTRY = {
@@ -53,25 +53,42 @@ def select_without_fusion(payload: dict) -> None:
 def build_context(payload: dict, settings: Settings) -> None:
     """Numera apenas as fontes realmente enviadas ao LLM, respeitando o orçamento."""
     remaining = settings.pipeline.max_context_chars
-    sections, selected = [], []
+    sections = []
+    separator = "\n\n"
     for item in payload["evidence"][: settings.pipeline.top_k]:
-        citation = len(selected) + 1
+        neighbors = item.pop(WINDOW_NEIGHBORS, None)
+        citation = len(sections) + 1
         header = f"[{citation}] {item['source']} (trecho {item['position']})\n"
-        separator = "\n\n" if sections else ""
-        available = remaining - len(separator) - len(header)
-        if available <= 0:
-            break
-        text = (item.get("context_text") or item["text"])[:available]
+        overhead = len(header) + (len(separator) if sections else 0)
+        available = remaining - overhead
+
+        if neighbors is not None:
+            # Reserva as sentenças recuperadas antes de gastar com vizinhas.
+            anchor = item["text"]
+            if available <= 0 or (sections and len(anchor) > available):
+                continue
+            text = anchor[:available]
+        else:
+            if available <= 0:
+                break
+            text = (item.get("context_text") or item["text"])[:available]
         if not text:
             continue
         item["citation"] = citation
         item["context_text"] = text
-        section = separator + header + text
-        sections.append(section)
-        selected.append(item)
-        remaining -= len(section)
-    payload["evidence"] = selected
-    payload["context"] = "".join(sections)
+        sections.append((item, header, neighbors))
+        remaining -= overhead + len(text)
+
+    context = []
+    for item, header, neighbors in sections:
+        if neighbors is not None and remaining and item["context_text"] == item["text"]:
+            text = expand_within_budget(item["text"], neighbors, remaining)
+            remaining -= len(text) - len(item["text"])
+            item["context_text"] = text
+        context.append(header + item["context_text"])
+    payload["evidence"] = [item for item, _, _ in sections]
+    payload["context"] = separator.join(context)
+
 
 
 class Pipeline:
@@ -95,6 +112,7 @@ class Pipeline:
         payload["attributes"].pop("decomposicao", None)
         payload["attributes"].pop("embedding", None)
         payload["attributes"].pop("bm25", None)
+        payload["attributes"].pop("sentence_window", None)
         settings = self.services.settings
         for name in MODULE_ORDER:
             if name == "hybrid":

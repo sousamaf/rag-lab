@@ -41,6 +41,7 @@ RETRIEVER_NAMES = ("tfidf", "bm25", "embedding")
 RetrieverName = Literal["tfidf", "bm25", "embedding"]
 FusionStrategy = Literal["rrf", "weighted_rrf", "convex", "dbsf"]
 RerankingStrategy = Literal["lexical", "cross_encoder"]
+SentenceSplitter = Literal["sentence-v1", "sentence-v2"]
 Weight = Annotated[
     StrictFloat | StrictInt,
     Field(ge=0, le=100, allow_inf_nan=False),
@@ -130,6 +131,22 @@ class RerankingConfig(StrictModel):
     batch_size: int = Field(default=16, ge=1, le=512)
 
 
+class SentenceConfig(StrictModel):
+    merge_overlaps: StrictBool = False
+    # G9: o segmentador vale na INGESTÃO; ao trocá-lo, reingira os documentos.
+    splitter: SentenceSplitter = "sentence-v1"
+    # G9: a janela não atravessa parágrafos; exige o metadado gravado pelo sentence-v2.
+    respect_paragraphs: StrictBool = False
+    # G9: com a mescla, preenche as vagas liberadas com os próximos candidatos do ranking.
+    refill: StrictBool = False
+
+    @model_validator(mode="after")
+    def refill_requires_merge(self) -> SentenceConfig:
+        if self.refill and not self.merge_overlaps:
+            raise ValueError("sentence.refill: true exige sentence.merge_overlaps: true.")
+        return self
+
+
 class Settings(StrictModel):
     database_url: str = Field(min_length=1, repr=False)
     llm: LLMConfig
@@ -141,6 +158,7 @@ class Settings(StrictModel):
     # Seção do módulo G6; não confundir com `embeddings`, que configura o endpoint do modelo.
     embedding: EmbeddingModuleConfig = Field(default_factory=EmbeddingModuleConfig)
     reranking: RerankingConfig = Field(default_factory=RerankingConfig)
+    sentence: SentenceConfig = Field(default_factory=SentenceConfig)
 
     @field_validator("modules", mode="before")
     @classmethod
@@ -185,6 +203,8 @@ class Settings(StrictModel):
             raise ValueError("skip_simple exige strategy 'structured'.")
         if self.modules["hyde"].enabled and not self.modules["embedding"].enabled:
             raise ValueError("HyDE exige Embedding ativo.")
+        if self.sentence.respect_paragraphs and self.sentence.splitter != "sentence-v2":
+            raise ValueError("sentence.respect_paragraphs exige sentence.splitter: sentence-v2.")
         if self.pipeline.candidate_k < self.pipeline.top_k:
             raise ValueError("candidate_k deve ser maior ou igual a top_k.")
         return self

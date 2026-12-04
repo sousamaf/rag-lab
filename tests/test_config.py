@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import pytest
 import yaml
 from pydantic import ValidationError
@@ -218,3 +220,29 @@ def test_bm25_options_survive_model_dump_roundtrip(config_data):
     bm25 = restored.modules["bm25"]
     assert (bm25.k1, bm25.b, bm25.idf, bm25.min_idf) == (2.0, 0.1, "okapi", 1.2)
     assert restored.modules["decomposicao"].model_dump() == config_data["modules"]["decomposicao"]
+
+
+def test_sentence_paragraphs_require_sentence_v2(config_data):
+    config_data["tagging_method"] = "terms"
+    config_data["sentence"] = {"respect_paragraphs": True}
+    with pytest.raises(ValidationError, match="sentence-v2"):
+        Settings.model_validate(config_data)
+    config_data["sentence"]["splitter"] = "sentence-v2"
+    assert Settings.model_validate(config_data).sentence.respect_paragraphs
+
+
+def test_g9_configs_are_valid_and_differ_only_in_the_studied_option():
+    from conftest import ROOT
+
+    base = yaml.safe_load((ROOT / "config/g9-referencia.yaml").read_text(encoding="utf-8"))
+    for path in sorted((ROOT / "config").glob("g9-*.yaml")):
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        Settings.model_validate(data)
+        if path.name == "g9-desligado.yaml":
+            # Ablação: o arquivo inteiro igual à referência, só com o módulo desligado.
+            expected = deepcopy(base)
+            expected["modules"]["sentence"]["enabled"] = False
+            assert data == expected, path.name
+            continue
+        for section in ("llm", "embeddings", "modules", "tagging_method"):
+            assert data[section] == base[section], f"{path.name}: {section}"
