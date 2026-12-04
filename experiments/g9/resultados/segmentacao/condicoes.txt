@@ -1,0 +1,12 @@
+data_utc: 2026-12-04T01:45:33Z
+commit: e307247bf37560d1b919b9b0286b11b6474bf180
+branch: g9-sentence-window
+alteracoes_nao_commitadas: 0
+parte: segmentacao
+rodadas: 1
+cpu: 12th Gen Intel(R) Core(TM) i3-1215U
+memoria: 14Gi
+modelos_ollama:
+  NAME                   ID              SIZE      MODIFIED   
+  embeddinggemma:300m    85462619ee72    621 MB    7 days ago    
+  llama3.2:3b            a80c4f17acd5    2.0 GB    7 days ago    
