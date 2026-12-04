@@ -112,6 +112,46 @@ Um limiar fixo para o sistema "admitir que não sabe" erraria nessas perguntas. 
 
 Para comparação, a geração no G3, com um LLM de 3B em GPU, levou segundos por resposta. O reranking acrescenta um custo menor do que a geração, mas não desprezível.
 
+## Métrica original × métrica modificada
+
+**Pergunta:** o cross-encoder (R2) coloca os trechos relevantes em posições melhores do que a busca sozinha (B0)?
+
+**Métrica original: recall@5 por trecho.** Ela mede quantos trechos do gabarito chegam ao top 5, que é o que o LLM recebe. O que ela **não capta** aqui é a ordem dentro do top 5. O reranking só reordena: levar o trecho certo do 4º para o 1º lugar não muda o recall@5, mas muda o que o LLM lê primeiro, o que o orçamento de contexto corta por último e para onde aponta a citação `[1]`. O MRR também não resolve, porque olha só o 1º trecho relevante, e as perguntas compostas têm 2 ou 3.
+
+**Métrica modificada: recall@5 ponderado por posição (`recall_pos@5`).** Cada trecho relevante na posição p ≤ 5 vale `1/log2(p + 1)` em vez de 1 (1,00; 0,63; 0,50; 0,43; 0,39), e a soma é dividida pelo melhor valor possível (os n relevantes nas n primeiras posições). Com peso uniforme, ela volta a ser o recall@5. A fórmula e a justificativa estão no [`README.md`](README.md#métrica-original--métrica-modificada).
+
+Não ponderamos por trechos essenciais, como fizeram o G5 e o G2: 33 dos 35 trechos relevantes do gabarito do G7 são essenciais, então esse peso quase não mudaria o resultado. Nesta base, o aspecto que varia entre as configurações é a posição.
+
+Rodada `20261203T234521Z-63fe9f60`, commit `45d9aea`, `candidate_k = 12`. As métricas de recuperação são as mesmas da rodada oficial do #23 (mesmo gabarito, SHA-256 `0468413…`, e mesma revisão do modelo, `1427fd6`).
+
+| Busca | Variante | recall@5 | Δ vs B0 | recall_pos@5 | Δ vs B0 |
+|---|---|---:|---:|---:|---:|
+| BM25 | B0 sem reranking | 0,750 | — | 0,717 | — |
+| BM25 | **R2 cross-encoder** | 0,769 | +0,019 | 0,741 | +0,024 |
+| TF-IDF | B0 sem reranking | 0,722 | — | 0,699 | — |
+| TF-IDF | **R2 cross-encoder** | 0,769 | +0,046 | 0,746 | +0,047 |
+
+Para referência, o R1 lexical fica abaixo do B0 nas duas métricas (BM25: −0,157 no recall@5 e −0,126 no ponderado).
+
+**Na média, a leitura não muda:** o R2 continua melhor que o B0, por uma margem pequena, nas duas buscas. **Por pergunta, muda.** No BM25, o recall@5 só registra diferença entre B0 e R2 em uma pergunta (C03, que ganhou o terceiro trecho). A métrica ponderada registra diferença em oito (T10 de `tabelas.md`):
+
+| Pergunta | Posições no B0 | Posições no R2 | Δ recall@5 | Δ recall_pos@5 |
+|---|---|---|---:|---:|
+| S06 (semântica) | 2 | **1** | 0,000 | **+0,369** |
+| C03 (composta) | 4, 9, 1 | 3, 2, 1 | +0,333 | +0,329 |
+| C06 (composta) | 2, 1, 5 | 1, 2, 3 | 0,000 | +0,053 |
+| L01 (literal) | 1, 2 | 1, **3** | 0,000 | −0,080 |
+| C01 (composta) | 2, 1 | 1, **3** | 0,000 | −0,080 |
+| C04 (composta) | 2, 1 | 1, **3** | 0,000 | −0,080 |
+| L03 (literal) | 3, 1 | 4, 1 | 0,000 | −0,043 |
+| S05 (semântica) | —, 4 | —, 5 | 0,000 | −0,027 |
+
+- **O ganho que o recall@5 não vê:** em S06, o trecho relevante passou do 2º para o 1º lugar. Para o recall@5, nada mudou.
+- **As perdas que o recall@5 não vê:** em L01, C01 e C04, o cross-encoder pôs em 2º um **distrator** entre os dois trechos relevantes. Em L01, a pergunta é sobre o "tempo máximo de vida do token de sessão", e o trecho promovido trata do "tempo máximo de primeira resposta" a incidentes (`10_slas_disponibilidade.md`). Em C01, é um trecho que cita Ed25519 mas não fala de rotação de chaves. Os dois relevantes continuam no top 5, então o recall@5 não muda; o segundo só caiu uma posição.
+- **Leitura:** o ganho médio do cross-encoder vem de poucas promoções grandes (S06, C03), que compensam várias perdas pequenas nas perguntas literais e compostas. Essas perdas aparecem como distratores com vocabulário parecido intercalados entre trechos certos. A afirmação do #23 de que o R2 "não piorou perguntas literais nem compostas" vale para o recall@5 e para a posição do 1º trecho relevante, não para a posição do segundo.
+
+**Limitação da comparação:** o peso logarítmico é uma escolha, não uma medida de quanto o LLM aproveita cada posição; outro desconto mudaria o tamanho das diferenças. A amostra continua pequena (18 perguntas com resposta), e o gabarito está como `pendente_validacao_humana`.
+
 ## Decisão
 
 1. **Manter o cross-encoder como estratégia do G8**, ativável no YAML. Foi a melhor variante em todas as métricas por trecho, nas duas buscas, nunca piorou perguntas literais ou compostas e teve uma única piora, de uma posição.

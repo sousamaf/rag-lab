@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import platform
 import statistics
 import subprocess
 import sys
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -121,10 +122,40 @@ def chunk_matches(chunk: dict[str, Any], snippet: dict[str, str]) -> bool:
     return bool(target) and target in normalize_text(chunk.get("text", ""))
 
 
+def log_weight(rank: int) -> float:
+    """Peso da posição na métrica modificada: 1 no 1º lugar, 0,63 no 2º, 0,39 no 5º."""
+    return 1.0 / math.log2(rank + 1)
+
+
+def uniform_weight(rank: int) -> float:
+    """Todas as posições valem 1: com este peso, a métrica modificada é o recall@k original."""
+    return 1.0
+
+
+def position_weighted_recall(
+    ranks: list[int], total: int, k: int, weight: Callable[[int], float] = log_weight
+) -> float:
+    """Recall@k ponderado por posição (métrica modificada do G8).
+
+    O recall@k original conta 1 para cada trecho relevante entre os k primeiros, em qualquer
+    posição. Aqui, um trecho relevante na posição p <= k conta `weight(p)`, e o total é dividido
+    pelo melhor valor possível: os `total` trechos relevantes nas primeiras posições.
+
+        recall_pos@k = soma de weight(p) dos relevantes com p <= k / soma de weight(i), i = 1..total
+
+    Com `weight = uniform_weight`, a fórmula se reduz a (relevantes no top k) / total.
+    """
+    if not total:
+        return 0.0
+    ideal = sum(weight(i) for i in range(1, total + 1))
+    return sum(weight(r) for r in ranks if r <= k) / ideal
+
+
 def ranking_metrics(
     ranking: list[dict[str, Any]], question: Question, ks: tuple[int, ...]
 ) -> dict[str, Any]:
-    """Métricas por trecho (recall@k, hit@1, MRR, 1ª posição) e por documento (recall@k)."""
+    """Métricas por trecho (recall@k, recall@k por posição, hit@1, MRR, 1ª posição) e por
+    documento (recall@k)."""
     covered_at: dict[int, int] = {}
     for rank, chunk in enumerate(ranking, start=1):
         for index, snippet in enumerate(question.trechos):
@@ -136,6 +167,10 @@ def ranking_metrics(
         f"recall@{k}": (sum(1 for r in covered_at.values() if r <= k) / total) if total else 0.0
         for k in ks
     }
+    for k in ks:
+        metrics[f"recall_pos@{k}"] = position_weighted_recall(list(covered_at.values()), total, k)
+    # Posição de cada trecho do gabarito, na ordem do gabarito (None: fora da lista).
+    metrics["relevant_ranks"] = [covered_at.get(i) for i in range(total)]
     documents = set(question.documentos)
     for k in ks:
         found = {chunk["source"] for chunk in ranking[:k]} & documents
@@ -289,6 +324,7 @@ def summarize(records: list[dict[str, Any]], ks: tuple[int, ...]) -> dict[str, A
     """Médias por recuperador, tamanho da lista de candidatos e variante."""
     metric_names = (
         [f"recall@{k}" for k in ks]
+        + [f"recall_pos@{k}" for k in ks]
         + [f"doc_recall@{k}" for k in ks]
         + ["cobertura", "hit@1", "mrr"]
     )
@@ -357,6 +393,96 @@ def _delta(value: float | None, base: float | None) -> str:
 def _table(header: list[str], rows: list[list[str]]) -> list[str]:
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     return lines + ["| " + " | ".join(row) + " |" for row in rows]
+
+
+def _ranks(ranks: list[int | None]) -> str:
+    return ", ".join(str(r) if r else "—" for r in ranks) or "—"
+
+
+def metric_tables(
+    summary: dict[str, Any],
+    records: list[dict[str, Any]],
+    retrievers: tuple[str, ...],
+    main_pool: int,
+    variants: list[str],
+    k: int,
+) -> list[str]:
+    """T9 e T10: recall@k original × ponderado por posição, no geral e por pergunta."""
+    base = variants[0]
+    original, modified = f"recall@{k}", f"recall_pos@{k}"
+    lines = [
+        "",
+        f"## T9 · Métrica original × modificada (candidate_k = {main_pool})",
+        "",
+        f"`{original}` conta 1 por trecho relevante no top {k}; `{modified}` pesa cada um por",
+        "1/log2(posição + 1) e divide pelo melhor valor possível.",
+        "",
+    ]
+    rows = []
+    for retriever in retrievers:
+        base_row = summary[f"{retriever}/{main_pool}/{base}"]["geral"]
+        for v in variants:
+            row = summary[f"{retriever}/{main_pool}/{v}"]["geral"]
+            rows.append(
+                [
+                    retriever,
+                    v,
+                    _fmt(row.get(original)),
+                    _delta(row.get(original), base_row.get(original)),
+                    _fmt(row.get(modified)),
+                    _delta(row.get(modified), base_row.get(modified)),
+                ]
+            )
+    lines += _table(
+        ["Busca", "Variante", original, f"Δ vs {base}", modified, f"Δ vs {base}"], rows
+    )
+
+    other = variants[-1]
+    lines += [
+        "",
+        f"## T10 · Perguntas em que a métrica modificada muda a leitura de {base} × {other}",
+        "",
+        f"Perguntas em que a variação do `{modified}` de {base} para {other} difere da variação",
+        f"do `{original}`. Posições: lugar de cada trecho do gabarito na lista final",
+        "(— = fora da lista de candidatos).",
+        "",
+    ]
+    by_key = {(*group_key(r), r["id"]): r for r in records if r["responder"]}
+    rows = []
+    for (retriever, pool, variant, question_id), b in by_key.items():
+        if pool != main_pool or variant != base:
+            continue
+        t = by_key[(retriever, pool, other, question_id)]
+        d_orig, d_mod = t[original] - b[original], t[modified] - b[modified]
+        if abs(d_orig - d_mod) < 1e-9:
+            continue
+        rows.append(
+            [
+                retriever,
+                question_id,
+                b["perfil"],
+                _ranks(b["relevant_ranks"]),
+                _ranks(t["relevant_ranks"]),
+                f"{d_orig:+.3f}",
+                f"{d_mod:+.3f}",
+            ]
+        )
+    if rows:
+        lines += _table(
+            [
+                "Busca",
+                "Pergunta",
+                "Perfil",
+                f"posições {base}",
+                f"posições {other}",
+                f"Δ {original}",
+                f"Δ {modified}",
+            ],
+            rows,
+        )
+    else:
+        lines.append("Nenhuma: as duas métricas mudaram igualmente em todas as perguntas.")
+    return lines
 
 
 def markdown_tables(
@@ -504,6 +630,9 @@ def markdown_tables(
         lines += _table(["Busca", "Variante", "Pergunta", "Perfil", base, "depois"], rows)
     else:
         lines.append("Nenhum.")
+    # Métrica original e modificada no corte que chega ao LLM (top_k = 5 do laboratório).
+    k = 5 if 5 in ks else max(ks)
+    lines += metric_tables(summary, records, retrievers, main_pool, variants, k)
     return "\n".join(lines) + "\n"
 
 
@@ -578,10 +707,13 @@ def git_commit() -> str | None:
 
 
 def manifest_path(path: Path) -> str:
-    """Registra caminhos internos a partir da raiz do repositório."""
+    """Registra caminhos internos a partir da raiz do repositório, sempre com `/`.
+
+    Assim o manifesto é o mesmo no Windows e no Linux.
+    """
     resolved = path.resolve()
     if resolved.is_relative_to(REPO_ROOT):
-        return str(resolved.relative_to(REPO_ROOT))
+        return resolved.relative_to(REPO_ROOT).as_posix()
     return str(path)
 
 

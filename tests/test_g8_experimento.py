@@ -71,6 +71,80 @@ def test_ranking_metrics_by_chunk_and_by_document():
     assert metrics["cobertura"] == 0.5  # "fato dois" não veio: nenhum reranking o traria
 
 
+def test_position_weighted_recall_calculated_by_hand():
+    # 2 relevantes; um em 1º e outro em 4º. Ideal: 1º e 2º.
+    ideal = 1 + 1 / np.log2(3)
+    assert rodar.position_weighted_recall([1, 4], 2, 5) == pytest.approx(
+        (1 + 1 / np.log2(5)) / ideal
+    )
+    # Fora do top k não conta; tudo no topo vale 1; sem relevantes vale 0.
+    assert rodar.position_weighted_recall([6], 1, 5) == 0.0
+    assert rodar.position_weighted_recall([2, 1], 2, 5) == pytest.approx(1.0)
+    assert rodar.position_weighted_recall([], 0, 5) == 0.0
+
+
+def test_position_weighted_recall_with_uniform_weight_is_the_original_recall():
+    for ranks, total in (([1, 4], 2), ([3], 2), ([2, 5, 9], 3), ([], 1)):
+        original = sum(1 for r in ranks if r <= 5) / total
+        assert rodar.position_weighted_recall(
+            ranks, total, 5, rodar.uniform_weight
+        ) == pytest.approx(original)
+
+
+def test_position_weighted_recall_sees_order_inside_the_top_k():
+    # Mesmo recall@5 (1,0), mas o trecho em 1º vale mais do que em 5º.
+    gold = question([{"fonte": "a.md", "trecho": "fato"}])
+    first = rodar.ranking_metrics([chunk("a.md", "fato")] + [chunk("c.md", "x")] * 4, gold, KS)
+    fifth = rodar.ranking_metrics([chunk("c.md", "x")] * 4 + [chunk("a.md", "fato")], gold, KS)
+
+    assert first["recall@5"] == fifth["recall@5"] == 1.0
+    assert first["recall_pos@5"] == 1.0
+    assert fifth["recall_pos@5"] == pytest.approx(1 / np.log2(6))
+    assert fifth["relevant_ranks"] == [5]
+
+
+def test_metric_tables_list_only_questions_where_the_reading_changes():
+    gold = question([{"fonte": "a.md", "trecho": "fato"}])
+    ranked = {
+        # S1: o relevante sobe do 4º para o 1º; o recall@5 não vê, a métrica modificada vê.
+        ("B0", "S1"): [chunk("c.md", "x")] * 3 + [chunk("a.md", "fato")],
+        ("R2", "S1"): [chunk("a.md", "fato")] + [chunk("c.md", "x")] * 3,
+        # S2: nada muda.
+        ("B0", "S2"): [chunk("a.md", "fato")],
+        ("R2", "S2"): [chunk("a.md", "fato")],
+    }
+    records = [
+        {
+            "retriever": "bm25",
+            "pool": 12,
+            "variant": v,
+            "id": q,
+            "perfil": "semantica",
+            "responder": True,
+            **rodar.ranking_metrics(ranking, gold, KS),
+        }
+        for (v, q), ranking in ranked.items()
+    ]
+    summary = {
+        f"bm25/12/{v}": {
+            "geral": {
+                m: np.mean([r[m] for r in records if r["variant"] == v])
+                for m in ("recall@5", "recall_pos@5")
+            }
+        }
+        for v in ("B0", "R2")
+    }
+
+    text = "\n".join(rodar.metric_tables(summary, records, ("bm25",), 12, ["B0", "R2"], 5))
+
+    assert "| bm25 | S1 | semantica | 4 | 1 | +0.000 | +0.569 |" in text
+    assert "| bm25 | S2 |" not in text
+    unchanged = [r for r in records if r["id"] == "S2"]
+    assert "Nenhuma" in "\n".join(
+        rodar.metric_tables(summary, unchanged, ("bm25",), 12, ["B0", "R2"], 5)
+    )
+
+
 def test_match_checks_source_and_ignores_case_and_accents():
     snippet = {"fonte": "a.md", "trecho": "Reranking  reordena"}
     assert rodar.chunk_matches(chunk("a.md", "o RERANKING reordena a lista"), snippet)
@@ -294,8 +368,11 @@ def test_main_runs_end_to_end_with_fakes(tmp_path, monkeypatch, fake_cross_encod
     assert manifest["variants"]["R2"]["reranking"]["strategy"] == "cross_encoder"
     assert manifest["gold"] == "experiments/g7/perguntas_gabarito.yaml"
     for name, path in rodar.DEFAULT_CONFIGS:
-        assert manifest["variants"][name]["config"] == str(path.relative_to(ROOT))
+        # Sempre com `/`, também no Windows: o manifesto não depende do sistema.
+        assert manifest["variants"][name]["config"] == path.relative_to(ROOT).as_posix()
     assert len(result["summary"]) == 2 * 2 * 3  # recuperadores × listas × variantes
     tables = (run_dir / "tabelas.md").read_text(encoding="utf-8")
-    for title in ("## T1", "## T4", "## T6", "## T7", "## T8"):
+    for title in ("## T1", "## T4", "## T6", "## T7", "## T8", "## T9", "## T10"):
         assert title in tables
+    record = next(r for r in result["records"] if r["responder"])
+    assert {"recall@5", "recall_pos@5", "relevant_ranks"} <= record.keys()

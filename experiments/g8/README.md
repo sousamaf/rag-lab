@@ -32,6 +32,7 @@ O reranking é uma segunda passagem sobre os candidatos que a busca já trouxe: 
 ### Métricas
 
 - **recall@k (trechos):** fração dos trechos relevantes do gabarito entre os k primeiros, para k = 1, 3, 5 e 10.
+- **recall@k ponderado por posição (`recall_pos@k`), a métrica modificada:** ver a seção abaixo.
 - **recall@k (documentos):** fração dos documentos relevantes entre os k primeiros. Separa "achou o documento" de "achou o trecho".
 - **cobertura:** fração dos trechos relevantes em qualquer posição da lista de candidatos. É o máximo que um reranking consegue.
 - **MRR** e **hit@1:** 1/posição do primeiro trecho relevante e se ele está em 1º.
@@ -40,6 +41,26 @@ O reranking é uma segunda passagem sobre os candidatos que a busca já trouxe: 
 - **Latência:** mediana, por pergunta, do tempo do módulo de reranking no trace (`--repeats`, padrão 3), depois de carregar o modelo uma vez. A carga é registrada à parte.
 - **Pioras:** perguntas em que o reranking empurrou o 1º trecho relevante para baixo.
 - **Correspondência trecho ↔ gabarito:** mesmo critério do G6 e do G7. O chunk precisa ser da mesma fonte e conter o texto do gabarito, sem acentos, sem diferença de maiúsculas e com espaços normalizados.
+
+### Métrica original × métrica modificada
+
+**Métrica original: recall@5 por trecho.** Ela mede quantos trechos relevantes do gabarito chegam ao top 5, que é o que o LLM recebe. Todo trecho relevante entre os 5 primeiros vale 1, esteja ele em 1º ou em 5º.
+
+**O que ela não capta no caso do G8.** O reranking não traz trechos novos, só **reordena** os que a busca trouxe. Quando ele leva o trecho certo do 4º para o 1º lugar, o recall@5 não muda, porque o trecho já estava no top 5. A métrica é cega justamente ao efeito principal da técnica. A ordem importa no pipeline: o contexto é montado na ordem da lista, o orçamento `max_context_chars` corta primeiro os últimos trechos, a citação `[1]` aponta para o 1º, e os LLMs aproveitam pior a informação que fica no meio de um contexto longo (Liu et al., 2024, *Lost in the Middle*).
+
+**Modificação: recall@5 ponderado por posição (`recall_pos@5`).** Um trecho relevante na posição p ≤ 5 deixa de valer 1 e passa a valer `1 / log2(p + 1)`: 1,00 em 1º, 0,63 em 2º, 0,50 em 3º, 0,43 em 4º e 0,39 em 5º. Fora do top 5, vale 0. Para que o máximo continue sendo 1, a soma é dividida pelo melhor valor possível, com os n trechos relevantes da pergunta nas n primeiras posições:
+
+```
+recall_pos@k = Σ 1/log2(p + 1), para os relevantes com p ≤ k
+               ───────────────────────────────────────────
+               Σ 1/log2(i + 1), para i = 1..n
+```
+
+- Com peso 1 em todas as posições, a fórmula volta a ser o recall@k original (`uniform_weight`, coberto pelos testes).
+- O desconto logarítmico é o mesmo do nDCG. Ele foi escolhido por cair rápido nas primeiras posições e devagar depois, sem zerar o 5º lugar, que ainda chega ao LLM.
+- A métrica continua sendo uma métrica de recall: um trecho fora do top 5 vale 0 nas duas.
+
+O script calcula as duas métricas para todas as variantes e gera a T9 (médias) e a T10 (perguntas em que as duas métricas leem de forma diferente a comparação entre B0 e R2).
 
 ## 3. Como rodar
 
@@ -70,7 +91,7 @@ O script usa `DATABASE_URL` do ambiente (padrão `postgresql://rag:rag@localhost
 
 Em `experiments/g8/results/<identificador-da-rodada>/` (fora do Git):
 
-- `tabelas.md`: T1 recall@k · T2 MRR, hit@1, recall por documento e cobertura · T3 por perfil · T4 nota do 1º resultado com × sem resposta · T5 latência · T6 posição do 1º trecho relevante por pergunta · T7 tamanho da lista de candidatos · T8 casos de piora.
+- `tabelas.md`: T1 recall@k · T2 MRR, hit@1, recall por documento e cobertura · T3 por perfil · T4 nota do 1º resultado com × sem resposta · T5 latência · T6 posição do 1º trecho relevante por pergunta · T7 tamanho da lista de candidatos · T9 métrica original × modificada · T10 perguntas em que as duas métricas divergem · T8 casos de piora.
 - `resultado.json`: manifesto (commit, versões das bibliotecas, revisão do modelo no Hugging Face, hash do gabarito, plataforma, tempos de carga e ingestão), resumo, casos de piora e o ranking de cada pergunta em cada variante.
 
 ## 5. Limitações
