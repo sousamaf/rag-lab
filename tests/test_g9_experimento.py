@@ -135,8 +135,10 @@ def write_run(directory, envelopes: dict[str, dict]):
     return l01
 
 
-def test_recall_measures_the_search_and_does_not_punish_merge(evaluator, tmp_path):
-    l01 = write_run(
+def test_l01_original_recall_punishes_merge_and_search_recall_does_not(
+    evaluator, tmp_path, monkeypatch
+):
+    write_run(
         tmp_path,
         {
             "g9-referencia": l01_envelope(reference_evidence()),
@@ -144,18 +146,24 @@ def test_recall_measures_the_search_and_does_not_punish_merge(evaluator, tmp_pat
         },
     )
     rows = {row["config"]: row for row in evaluator.evaluate(tmp_path)}
+    reference, merged = rows["g9-referencia"], rows["g9-mesclagem"]
 
-    # O jeito antigo (frases no `text` das evidências finais) dava 1/3 com mesclagem.
-    trechos = [t for t in l01["trechos_relevantes"] if t["fonte"] == SOURCES["01"]]
-    assert evaluator.recall_at_k(trechos, merged_evidence()) == pytest.approx(1 / 3)
-
-    # Agora mede a busca: 3/3 nas duas configurações.
-    assert rows["g9-referencia"]["recall_at_k"] == 1.0
-    assert rows["g9-mesclagem"]["recall_at_k"] == 1.0
-    assert rows["g9-mesclagem"]["cobertura_ponderada"] >= rows["g9-referencia"][
-        "cobertura_ponderada"
-    ]
+    # Métrica original da turma (evidências finais): 01:5 e 01:4 saíram da lista.
+    assert reference["recall_original"] == 1.0
+    assert merged["recall_original"] == 0.333
+    # Busca, antes da janela: 3/3 nas duas.
+    assert reference["recall_busca"] == merged["recall_busca"] == 1.0
+    # Métrica modificada: as três frases continuam no contexto.
+    assert reference["cobertura_ponderada"] == merged["cobertura_ponderada"] == 1.0
+    # O aviso vale só para o recall_busca; o original difere de propósito.
     assert evaluator.recall_divergences(list(rows.values())) == []
+
+    monkeypatch.setattr(sys, "argv", ["avaliar.py", str(tmp_path)])
+    evaluator.main()
+    tabelas = (tmp_path / "tabelas.md").read_text(encoding="utf-8")
+    for header in ("recall@k original", "recall@k da busca", "Cobertura ponderada"):
+        assert header in tabelas
+    assert "| g9-mesclagem | 1 | 0.333 | 1.000 | 1.000 |" in tabelas
 
 
 def test_recall_uses_only_top_k_of_the_search(evaluator):
@@ -200,7 +208,7 @@ def test_recall_divergence_warns_only_within_the_same_segmentation(
 
     monkeypatch.setattr(sys, "argv", ["avaliar.py", str(tmp_path)])
     evaluator.main()
-    assert "ATENÇÃO: recall@k diferente para L01" in capsys.readouterr().err
+    assert "ATENÇÃO: recall_busca diferente para L01" in capsys.readouterr().err
 
 
 def test_evaluator_handles_sentence_window_in_bypass(evaluator, tmp_path, monkeypatch):
@@ -214,7 +222,8 @@ def test_evaluator_handles_sentence_window_in_bypass(evaluator, tmp_path, monkey
     off = rows["g9-desligado"]
     assert off["sentence_ms"] == 0.004
     assert off["mescladas"] == 0
-    assert off["recall_at_k"] == rows["g9-referencia"]["recall_at_k"]
+    assert off["recall_original"] == rows["g9-referencia"]["recall_original"]
+    assert off["recall_busca"] == rows["g9-referencia"]["recall_busca"]
     assert off["cobertura_ponderada"] == rows["g9-referencia"]["cobertura_ponderada"]
 
     monkeypatch.setattr(sys, "argv", ["avaliar.py", str(tmp_path)])

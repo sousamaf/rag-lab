@@ -3,11 +3,16 @@
 Uso, na raiz do repositório, depois de experiments/g9/rodar.sh:
     uv run python experiments/g9/avaliar.py data/results/g9/run-XXXXXXXX
 
-Métrica original: recall@k por trecho.
-    Fração dos trechos relevantes do gabarito que estão entre os top_k primeiros
-    candidatos da BUSCA (envelope["retrieval"] do único recuperador ativo), antes da
-    janela. Mede o que a busca encontrou; por isso é igual em todas as configurações
-    com a mesma segmentação, e a mesclagem não a altera. Todos os trechos pesam igual.
+Métrica original (definição da turma): recall_original, recall@k por trecho.
+    Fração dos trechos relevantes do gabarito que estão no campo "text" das evidências
+    FINAIS, as enviadas ao LLM. Todos os trechos pesam igual. Ponto cego: a mesclagem
+    tira da lista os trechos absorvidos, mesmo com a frase deles no contexto, então a
+    métrica "pune" a mesclagem.
+
+Apoio: recall_busca, recall@k nos top_k primeiros candidatos da BUSCA
+    (envelope["retrieval"] do único recuperador ativo), antes da janela. Mede o que a
+    busca encontrou; por isso deve ser igual em todas as configurações com a mesma
+    segmentação, e o script avisa se não for.
 
 Métrica modificada: cobertura ponderada do contexto.
     Mede o que o LLM recebeu de fato (campo "context_text", com as vizinhas) e dá
@@ -18,9 +23,8 @@ Também registra o tamanho do contexto, as sentenças repetidas e o tempo do mó
 Perguntas sem resposta na base ficam fora das médias: não há trecho a recuperar.
 
 Tabelas: (1) comparação principal, módulo desligado (ablação) x referência x mesclagem x
-mesclagem com reposição;
-(2) variação do raio,
-0 a 3, com mesclagem; (3) segmentação sentence-v1 x sentence-v2 x limite de parágrafo.
+mesclagem com reposição; (2) variação do raio, 0 a 3, com mesclagem; (3) segmentação
+sentence-v1 x sentence-v2 x limite de parágrafo.
 Configurações sem resultados são omitidas.
 """
 
@@ -104,18 +108,19 @@ def recall_at_k(trechos: list[dict], ranking: list[dict]) -> float:
 
 
 def recall_divergences(rows: list[dict]) -> list[str]:
-    """Mesma pergunta, rodada e segmentação: o recall@k deve ser igual entre configurações.
+    """Mesma pergunta, rodada e segmentação: o recall_busca deve ser igual entre configurações.
 
     A busca acontece antes da janela, então só a segmentação (que muda as sentenças da
-    base) ou o top_k podem alterá-la legitimamente.
+    base) ou o top_k podem alterá-la legitimamente. O recall_original fica de fora: ele
+    olha as evidências finais, que a mesclagem muda de propósito.
     """
     groups: dict[tuple, dict[str, float]] = defaultdict(dict)
     for row in rows:
-        if row["recall_at_k"] is not None:
+        if row["recall_busca"] is not None:
             key = (row["segmentador"], row["top_k"], row["id"], row["rodada"])
-            groups[key][row["config"]] = row["recall_at_k"]
+            groups[key][row["config"]] = row["recall_busca"]
     return [
-        f"recall@k diferente para {question} rodada {rodada} ({segmentador}): "
+        f"recall_busca diferente para {question} rodada {rodada} ({segmentador}): "
         + ", ".join(f"{config}={value}" for config, value in values.items())
         for (segmentador, _, question, rodada), values in groups.items()
         if len(set(values.values())) > 1
@@ -168,7 +173,10 @@ def evaluate(results: Path) -> list[dict]:
                         "posicoes": " ".join(
                             f"{e['source'][:2]}:{e['position']}" for e in evidence
                         ),
-                        "recall_at_k": round(
+                        "recall_original": round(recall_at_k(trechos, evidence), 3)
+                        if trechos
+                        else None,
+                        "recall_busca": round(
                             recall_at_k(trechos, search_ranking(envelope, top_k)), 3
                         )
                         if trechos
@@ -196,19 +204,21 @@ def evaluate(results: Path) -> list[dict]:
 
 def summary(rows: list[dict], configs: list[str] = CONFIGS) -> str:
     lines = [
-        "| Configuração | Raio | recall@k (original) | Cobertura ponderada (modificada) "
+        "| Configuração | Raio | recall@k original (evidências finais) "
+        "| recall@k da busca (apoio) | Cobertura ponderada (modificada) "
         "| Contexto (caracteres) | Sentenças repetidas | Tempo do módulo (ms) |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for config in configs:
         mine = [r for r in rows if r["config"] == config]
-        answerable = [r for r in mine if r["recall_at_k"] is not None]
+        answerable = [r for r in mine if r["recall_original"] is not None]
         if not mine:
             continue
         lines.append(
             f"| {config} "
             f"| {mine[0]['raio']} "
-            f"| {mean(r['recall_at_k'] for r in answerable):.3f} "
+            f"| {mean(r['recall_original'] for r in answerable):.3f} "
+            f"| {mean(r['recall_busca'] for r in answerable):.3f} "
             f"| {mean(r['cobertura_ponderada'] for r in answerable):.3f} "
             f"| {mean(r['contexto_chars'] for r in mine):.0f} "
             f"| {mean(r['sentencas_repetidas'] for r in mine):.1f} "
@@ -243,7 +253,8 @@ def main() -> None:
     for r in rows:
         if r["rodada"] == "1":
             print(
-                f"{r['config']:14} {r['id']} recall={r['recall_at_k']} "
+                f"{r['config']:14} {r['id']} recall_original={r['recall_original']} "
+                f"recall_busca={r['recall_busca']} "
                 f"cobertura={r['cobertura_ponderada']} repetidas={r['sentencas_repetidas']} "
                 f"mescladas={r['mescladas']} [{r['posicoes']}]"
             )

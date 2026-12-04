@@ -122,14 +122,18 @@ O coletor encerra seu projeto Compose e remove o volume PostgreSQL ao sair.
 
 ## 5. Métricas (pedido do enunciado)
 
-* **Original: recall@k por trecho.** Fração dos trechos relevantes do gabarito entre os
-  `top_k` primeiros candidatos da **busca** (`retrieval` do único recuperador ativo), antes
-  da janela. Por isso ela é igual em todas as configurações com a mesma segmentação: o
-  `avaliar.py` avisa ("ATENÇÃO") se não for, e para com erro se houver mais de um
-  recuperador ou o Reranking estiver ligado. **O que deixa de captar:** ela olha só a
-  sentença recuperada, não a janela que o LLM realmente leu, e dá o mesmo peso a uma frase
-  essencial e a uma frase de contexto. (Antes ela era medida nas evidências finais e punia a
-  mesclagem: a evidência absorvida saía da lista mesmo com a frase no contexto.)
+* **Original: recall@k por trecho** (`recall_original`, a definição da turma). Fração dos
+  trechos relevantes do gabarito que estão no campo `text` das **evidências finais**, as
+  enviadas ao LLM. **O que deixa de captar:** ela olha só a sentença recuperada, não a janela
+  que o LLM realmente leu, e dá o mesmo peso a uma frase essencial e a uma frase de contexto.
+  E ela **pune a mesclagem**: a evidência absorvida sai da lista mesmo com a frase no
+  contexto. Na L01, cai de 3/3 para 1/3 com as três frases no contexto. Esse ponto cego é o
+  motivo da métrica modificada.
+* **Apoio: recall@k da busca** (`recall_busca`). A mesma fração, nos `top_k` primeiros
+  candidatos da **busca** (`retrieval` do único recuperador ativo), antes da janela. Ela é
+  igual em todas as configurações com a mesma segmentação: o `avaliar.py` avisa
+  ("ATENÇÃO") se não for, e para com erro se houver mais de um recuperador ou o Reranking
+  estiver ligado. Serve para separar o que a busca achou do que a janela fez.
 * **Modificada: cobertura ponderada do contexto.** Procura cada trecho do gabarito no
   `context_text`, que é o que o LLM recebeu, e dá peso 2 a trecho essencial e peso 1 a
   complementar: `soma dos pesos encontrados / soma de todos os pesos`.
